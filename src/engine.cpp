@@ -474,6 +474,9 @@ const float* Context::logits() const { return impl_->logits.data(); }
 int Context::n_vocab() const { return impl_->c.n_vocab; }
 const Model& Context::model() const { return impl_->m; }
 const ContextParams& Context::params() const { return impl_->P; }
+void Context::parallel_for(int n_items, const std::function<void(int)>& fn) {
+    impl_->pool.parallel_for(n_items, [&](int i, int) { fn(i); });
+}
 void Context::set_profiling(bool on) { impl_->profiling = on; }
 void Context::set_debug_hook(DebugHook hook) { impl_->hook = std::move(hook); }
 const ProfileStats& Context::profile() const { return impl_->prof; }

@@ -32,6 +32,8 @@ int main(int argc, char** argv) {
         if (cmd == "generate") return cmd_generate(argc, argv);
         if (cmd == "logits") return cmd_logits(argc, argv);
         if (cmd == "info") return cmd_info(argc, argv);
+        if (cmd == "bench") return cmd_bench(argc, argv);
+        if (cmd == "perplexity") return cmd_perplexity(argc, argv);
         std::fprintf(stderr, "llm: unknown command '%s'\n\n", cmd.c_str());
         print_usage();
         return 2;

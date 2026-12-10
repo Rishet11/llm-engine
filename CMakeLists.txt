@@ -60,6 +60,8 @@ add_executable(llm
   apps/cmd_generate.cpp
   apps/cmd_logits.cpp
   apps/cmd_info.cpp
+  apps/cmd_bench.cpp
+  apps/cmd_perplexity.cpp
 )
 target_link_libraries(llm PRIVATE llmcore)
 target_include_directories(llm PRIVATE apps)

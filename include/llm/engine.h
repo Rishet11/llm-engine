@@ -47,6 +47,10 @@ public:
     const Model& model() const;
     const ContextParams& params() const;
 
+    // Runs fn(i) for i in [0, n_items) on the context's worker threads (dynamic distribution).
+    // Handy for post-processing of logits; must not be called from inside fn or concurrently.
+    void parallel_for(int n_items, const std::function<void(int)>& fn);
+
     // Bytes held by the KV cache.
     size_t kv_bytes() const;
 
