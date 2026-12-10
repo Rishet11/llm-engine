@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Regenerate every reference artifact the comparison scripts use (needs /tmp/llm-assets from scripts/setup_assets.sh).
-#   tools/ref/make_refs.sh [gen|tok|hf|baseline|all]
+#   tools/ref/make_refs.sh [gen|tok|hf|logits|baseline|all]
 # Outputs:  results/ref/gen_<model>.jsonl (+ .meta.json)  llama.cpp greedy references (committed: small golden files)
-#           /tmp/llm-assets/ref/tok_*.json{,l}, hf_tok_*.json{,l}, hf_logits_*_*.npy, llama_logits_*_*.npy (not committed)
+#           /tmp/llm-assets/ref/tok_*.json{,l}, hf_tok_*.json{,l}, hf_logits_*_*.npy, llama_logits_*_*.npy, llama_logits_n1_*_*.npy (not committed)
 # Heavy CPU: everything runs under nice -n 19 / 2 threads by default (llama.cpp results do not depend on the thread count - verified,
 # see docs/CLI_CONTRACT.md - but bench timing does, so never run this during a benchmark).
 set -euo pipefail
@@ -45,11 +45,26 @@ hf() {   # HF float32 logits for all 20 prompts (same ids as llama.cpp's tokeniz
   done
 }
 
+logits() {  # llama.cpp all-position logits of the 20 prompts for every GGUF: whole prompt in one ubatch (batched GEMM paths,
+            # llama_logits_<stem>_<i>.npy) and one token per decode (the n=1 GEMV paths, llama_logits_n1_<stem>_<i>.npy)
+  mkdir -p "$A/ref"
+  for fam in qwen2.5-0.5b-instruct llama-3.2-1b-instruct; do
+    for q in f32 f16 q8_0 q4_0; do
+      for i in $(seq 0 19); do
+        nice -n 19 "$BUILD/llama_ref" logits --model "$A/models/$fam-$q.gguf" --prompts "$REPO/prompts/prompts20.txt" --idx "$i" -t "$T" \
+            --fa off --out "$A/ref/llama_logits_$fam-${q}_$i.npy" 2>/dev/null
+        nice -n 19 "$BUILD/llama_ref" logits --model "$A/models/$fam-$q.gguf" --prompts "$REPO/prompts/prompts20.txt" --idx "$i" -t "$T" \
+            --fa off --prompt-batch 1 --out "$A/ref/llama_logits_n1_$fam-${q}_$i.npy" 2>/dev/null
+      done
+    done
+  done
+}
+
 baseline() { "$PY" -I "$REPO/tools/ref/make_logit_baseline.py" -t "$T"; }
 
 build
 case "$what" in
-  gen) gen;; tok) tok;; hf) hf;; baseline) baseline;;
+  gen) gen;; tok) tok;; hf) hf;; logits) logits;; baseline) baseline;;
   all) tok; gen; hf; baseline;;
-  *) echo "usage: $0 [gen|tok|hf|baseline|all]" >&2; exit 2;;
+  *) echo "usage: $0 [gen|tok|hf|logits|baseline|all]" >&2; exit 2;;
 esac

@@ -7,11 +7,12 @@
 //        time (default 1, i.e. the n=1 GEMV path for every token, see docs/CLI_CONTRACT.md).
 //   llama_ref tok     --model M.gguf --prompts F [--no-bos]              JSON lines {"prompt_idx","prompt_ids"}
 //   llama_ref tokfile --model M.gguf --file F [--no-bos] [--no-parse-special]   {"ids":[...]}
-//   llama_ref logits  --model M.gguf --prompts F --idx i --out out.npy [-t T] [--fa off|on|auto]
-//        all-position logits of prompt i, one ubatch, float32 .npy [n_tokens, n_vocab]
+//   llama_ref logits  --model M.gguf --prompts F --idx i --out out.npy [-t T] [--fa off|on|auto] [--prompt-batch N]
+//        all-position logits of prompt i, float32 .npy [n_tokens, n_vocab]; default = the whole prompt in one ubatch (the
+//        batched GEMM paths), --prompt-batch 1 = one token per decode (the n=1 GEMV paths, same numerics as `gen`)
 //
 // Context parameters used (numerics depend on them): n_gpu_layers=0, KV cache type f16/f16, flash_attn explicitly pinned
-// (default OFF here; llama.cpp's own default is AUTO), n_batch=n_ubatch=--prompt-batch (gen) / n_tokens (logits),
+// (default OFF here; llama.cpp's own default is AUTO), n_batch=n_ubatch=--prompt-batch (gen, default 1; logits, default n_tokens),
 // n_seq_max=1, n_threads=n_threads_batch=T, mmap on, weight repack (use_extra_bufts) on unless --no-repack.
 // Everything llama.cpp logs is captured; the lines that identify the resolved configuration go into the --meta JSON.
 
@@ -161,7 +162,7 @@ static void write_npy(const std::string & path, const float * data, size_t rows,
 
 struct args_t {
     std::string cmd, model, prompts, file, out, meta;
-    int  n = 32, threads = 8, idx = 0, prompt_batch = 1;
+    int  n = 32, threads = 8, idx = 0, prompt_batch = 0;   // 0 = unset: gen -> 1 token at a time, logits -> whole prompt
     std::string fa = "off";
     bool no_bos = false, no_parse_special = false, no_repack = false;
 };
@@ -287,7 +288,8 @@ static int do_gen(const args_t & a) {
     // generous fixed context (prompts are short); the context size does not change the numerics
     // (padded/masked KV positions contribute exactly 0 to softmax and to the V sum)
     const uint32_t n_ctx = 2048;
-    session s = open_session(a, n_ctx, (uint32_t) a.prompt_batch);
+    const int pbatch = a.prompt_batch > 0 ? a.prompt_batch : 1;
+    session s = open_session(a, n_ctx, (uint32_t) pbatch);
     FILE * out = a.out.empty() ? stdout : fopen(a.out.c_str(), "w");
     if (!out) { fprintf(stderr, "cannot open %s\n", a.out.c_str()); return 2; }
 
@@ -299,7 +301,7 @@ static int do_gen(const args_t & a) {
         // prompt: --prompt-batch tokens at a time (default 1)
         int pos = 0;
         while (pos < (int) ids.size()) {
-            int nb = std::min(a.prompt_batch, (int) ids.size() - pos);
+            int nb = std::min(pbatch, (int) ids.size() - pos);
             int r = decode_tokens(s, ids.data() + pos, nb, pos, /*last_logits_only=*/true, false);
             if (r != 0) { fprintf(stderr, "decode failed: %d\n", r); return 5; }
             pos += nb;
@@ -338,7 +340,7 @@ static int do_gen(const args_t & a) {
                 gen.size() > 1 ? gen[1] : -1, gen.size() > 2 ? gen[2] : -1);
     }
     if (!a.out.empty()) fclose(out);
-    write_meta(a, s, n_ctx, (uint32_t) a.prompt_batch);
+    write_meta(a, s, n_ctx, (uint32_t) pbatch);
     llama_batch_ext_free(s.batch);
     llama_free(s.ctx);
     llama_model_free(s.model);
@@ -386,13 +388,19 @@ static int do_logits(const args_t & a) {
     std::vector<llama_token> ids = tokenize(vv, prompts[a.idx], llama_vocab_get_add_bos(vv), true);
     llama_model_free(vm);
     uint32_t n = (uint32_t) ids.size();
-    session s = open_session(a, n + 8, n);
-    int r = decode_tokens(s, ids.data(), (int) n, 0, false, /*all_logits=*/true);
-    if (r != 0) { fprintf(stderr, "decode failed: %d\n", r); return 5; }
-    const float * lg = llama_get_logits(s.ctx);
-    write_npy(a.out, lg, n, (size_t) s.n_vocab);
-    fprintf(stderr, "wrote %s: [%u, %d]\n", a.out.c_str(), n, s.n_vocab);
-    write_meta(a, s, n + 8, n);
+    const uint32_t nb_max = a.prompt_batch > 0 ? std::min<uint32_t>((uint32_t) a.prompt_batch, n) : n;
+    session s = open_session(a, n + 8, nb_max);
+    std::vector<float> all((size_t) n * (size_t) s.n_vocab);
+    for (uint32_t pos = 0; pos < n; pos += nb_max) {
+        const uint32_t nb = std::min(nb_max, n - pos);
+        int r = decode_tokens(s, ids.data() + pos, (int) nb, (int) pos, false, /*all_logits=*/true);
+        if (r != 0) { fprintf(stderr, "decode failed: %d\n", r); return 5; }
+        const float * lg = llama_get_logits(s.ctx);   // [nb][n_vocab], rows in batch order
+        std::copy(lg, lg + (size_t) nb * (size_t) s.n_vocab, all.begin() + (size_t) pos * (size_t) s.n_vocab);
+    }
+    write_npy(a.out, all.data(), n, (size_t) s.n_vocab);
+    fprintf(stderr, "wrote %s: [%u, %d] (ubatch %u)\n", a.out.c_str(), n, s.n_vocab, nb_max);
+    write_meta(a, s, n + 8, nb_max);
     llama_batch_ext_free(s.batch);
     llama_free(s.ctx);
     llama_model_free(s.model);
