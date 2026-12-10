@@ -309,6 +309,79 @@ TEST(matmul_batched_is_bit_identical_to_single_token_for_quantized) {
     }
 }
 
+TEST(q4_0_x8_repack_layout) {
+    const int64_t k = 96, rows = 16, nb = k / 32;
+    const auto blocks = rand_q4_blocks(static_cast<size_t>(rows * nb));
+    std::vector<block_q4_0x8> packed(static_cast<size_t>(rows / 8 * nb));
+    repack_q4_0_x8(blocks.data(), rows, nb, packed.data());
+    for (int64_t r = 0; r < rows; ++r) {
+        for (int64_t b = 0; b < nb; ++b) {
+            const block_q4_0& src = blocks[static_cast<size_t>(r * nb + b)];
+            const block_q4_0x8& dst = packed[static_cast<size_t>(r / 8 * nb + b)];
+            CHECK_EQ(dst.d[r % 8], src.d);
+            for (int e = 0; e < 32; ++e) {
+                const int want = e < 16 ? (src.qs[e] & 15) : (src.qs[e - 16] >> 4);
+                CHECK_EQ(q4_0_x8_get(dst, static_cast<int>(r % 8), e), want);
+            }
+        }
+    }
+}
+
+TEST(matmul_q4_0_x8_matches_scalar_emulation_exactly) {
+    // The SIMD x8 kernels must equal the scalar emulation bit for bit (same fma per block), for
+    // every token count / tile shape, with and without precomputed block sums, and the result must
+    // be close to the plain double-precision reference on the unpacked weights.
+    for (int64_t k : {32, 96, 224, 896}) {
+        const int64_t rows = 24;
+        const TestMat w = make_mat(DType::Q4_0, k, rows);
+        const int64_t nb = k / 32;
+        std::vector<block_q4_0x8> packed(static_cast<size_t>(rows / 8 * nb));
+        repack_q4_0_x8(reinterpret_cast<const block_q4_0*>(w.bytes.data()), rows, nb, packed.data());
+        MatView xv = w.view();
+        xv.x8 = reinterpret_cast<const uint8_t*>(packed.data());
+        for (int n_tok : {1, 2, 3, 4, 5, 7, 9}) {
+            const auto xs = nasty_vec(static_cast<size_t>(n_tok * k));
+            const size_t stride = act_row_bytes(DType::Q4_0, k);
+            std::vector<uint8_t> act(stride * n_tok);
+            std::vector<int16_t> sums(static_cast<size_t>(n_tok * nb));
+            for (int t = 0; t < n_tok; ++t) {
+                auto* y = reinterpret_cast<block_q8_0*>(act.data() + t * stride);
+                quantize_row_q8_0(xs.data() + t * k, y, k);
+                q8_block_sums(y, nb, sums.data() + t * nb);
+            }
+            ActView with_sums{act.data(), n_tok, k, stride, sums.data(), static_cast<size_t>(nb)};
+            ActView without{act.data(), n_tok, k, stride};
+            std::vector<float> a(static_cast<size_t>(n_tok) * rows, -777.f), b = a, c = a, d = a;
+            matmul_range(xv, with_sums, a.data(), rows, 8, 24);
+            matmul_range(xv, without, b.data(), rows, 8, 24);
+            ref::matmul_range(xv, without, c.data(), rows, 8, 24);
+            ref::matmul_range(w.view(), without, d.data(), rows, 8, 24);
+            CHECK(std::memcmp(a.data(), c.data(), a.size() * 4) == 0);
+            CHECK(std::memcmp(b.data(), c.data(), b.size() * 4) == 0);
+            for (int t = 0; t < n_tok; ++t) {
+                for (int64_t r = 0; r < rows; ++r) {
+                    const size_t i = static_cast<size_t>(t) * rows + r;
+                    if (r < 8) {
+                        CHECK_EQ(a[i], -777.f);  // outside the requested range: untouched
+                        continue;
+                    }
+                    std::vector<float> wrow(static_cast<size_t>(k)), arow(static_cast<size_t>(k));
+                    dequantize_row(DType::Q4_0, w.bytes.data() + static_cast<size_t>(r) * w.view().row_bytes, wrow.data(), k);
+                    dequantize_row(DType::Q8_0, act.data() + static_cast<size_t>(t) * stride, arow.data(), k);
+                    CHECK_NEAR(a[i], d[i], 1e-5 * abs_sum_f32(wrow.data(), arow.data(), static_cast<int>(k)) + 1e-6);
+                }
+            }
+            // batched == one token at a time
+            std::vector<float> single(a.size(), -777.f);
+            for (int t = 0; t < n_tok; ++t) {
+                ActView one{act.data() + t * stride, 1, k, stride, sums.data() + t * nb, static_cast<size_t>(nb)};
+                matmul_range(xv, one, single.data() + t * rows, rows, 8, 24);
+            }
+            CHECK(std::memcmp(a.data(), single.data(), a.size() * 4) == 0);
+        }
+    }
+}
+
 TEST(matmul_non_multiple_of_8_float_k) {
     // F32/F16 rows whose length is not a multiple of the vector width exercise the scalar tail.
     for (DType type : {DType::F32, DType::F16}) {

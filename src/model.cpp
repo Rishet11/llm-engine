@@ -1,8 +1,13 @@
 #include "llm/model.h"
 
+#include <algorithm>
+#include <atomic>
+#include <thread>
+
 #include <cstring>
 
 #include "kernels.h"
+#include "quant.h"
 
 namespace llm {
 
@@ -54,7 +59,7 @@ std::string quant_from_file_type(int ft) {
 
 }  // namespace
 
-std::unique_ptr<Model> Model::load(const std::string& path, bool load_tokenizer) {
+std::unique_ptr<Model> Model::load(const std::string& path, const LoadOptions& opts) {
     std::unique_ptr<Model> m(new Model());
     m->path_ = path;
     m->gguf_ = GGUFFile::open(path);
@@ -142,7 +147,16 @@ std::unique_ptr<Model> Model::load(const std::string& path, bool load_tokenizer)
     c.quant = quant_from_file_type(c.file_type);
     if (c.quant.empty()) c.quant = dtype_info(m->layers_[0].ffn_down.type).name;
 
-    if (load_tokenizer) {
+    if (opts.repack_q4_0) {
+        std::vector<Weight*> todo;
+        for (auto& L : m->layers_) {
+            for (Weight* w : {&L.wq, &L.wk, &L.wv, &L.wo, &L.ffn_gate, &L.ffn_up, &L.ffn_down}) todo.push_back(w);
+        }
+        todo.push_back(&m->output_);
+        m->repack_q4_0(todo);
+    }
+
+    if (opts.load_tokenizer) {
         m->tok_ = Tokenizer::from_gguf(g);
         if (m->tok_->n_vocab() > c.n_vocab) throw GGUFError("tokenizer vocabulary is larger than the embedding matrix");
     }
@@ -156,6 +170,58 @@ size_t Model::weight_bytes() const {
     }
     b += output_.row_bytes * static_cast<size_t>(output_.n);
     return b;
+}
+
+}  // namespace llm
+
+namespace llm {
+
+// Builds the 8-row interleaved copy of every eligible Q4_0 matrix (rows % 8 == 0), mirroring what
+// llama.cpp's CPU backend does. The embedding lookup keeps using the original row-major data, so
+// a tied output matrix gets its own repacked copy.
+void Model::repack_q4_0(const std::vector<Weight*>& weights) {
+    struct Job {
+        Weight* w;
+        block_q4_0x8* dst;
+    };
+    std::vector<Job> jobs;
+    for (Weight* w : weights) {
+        if (w->type != DType::Q4_0 || w->n % 8 != 0 || w->k % kQK != 0) continue;
+        const size_t bytes = static_cast<size_t>(w->n) * w->row_bytes;
+        uint8_t* buf = static_cast<uint8_t*>(std::aligned_alloc(64, (bytes + 63) / 64 * 64));
+        if (!buf) throw GGUFError("out of memory while repacking Q4_0 weights");
+        packed_.emplace_back(buf);
+        jobs.push_back({w, reinterpret_cast<block_q4_0x8*>(buf)});
+    }
+    if (jobs.empty()) return;
+
+    // Row groups of all jobs are handed out to a few threads; each group is independent.
+    struct Item {
+        size_t job;
+        int64_t rg;
+    };
+    std::vector<Item> items;
+    for (size_t j = 0; j < jobs.size(); ++j) {
+        for (int64_t rg = 0; rg < jobs[j].w->n / 8; rg += 64) items.push_back({j, rg});
+    }
+    std::atomic<size_t> next{0};
+    auto work = [&]() {
+        for (;;) {
+            const size_t i = next.fetch_add(1);
+            if (i >= items.size()) return;
+            const Job& jb = jobs[items[i].job];
+            const int64_t nb = jb.w->k / kQK;
+            const int64_t rg0 = items[i].rg, rg1 = std::min<int64_t>(jb.w->n / 8, rg0 + 64);
+            const block_q4_0* src = reinterpret_cast<const block_q4_0*>(jb.w->data) + rg0 * 8 * nb;
+            repack_q4_0_x8(src, (rg1 - rg0) * 8, nb, jb.dst + rg0 * nb);
+        }
+    };
+    const unsigned hw = std::max(1u, std::min(8u, std::thread::hardware_concurrency()));
+    std::vector<std::thread> th;
+    for (unsigned t = 1; t < hw; ++t) th.emplace_back(work);
+    work();
+    for (auto& t : th) t.join();
+    for (const Job& jb : jobs) jb.w->x8 = reinterpret_cast<const uint8_t*>(jb.dst);
 }
 
 }  // namespace llm

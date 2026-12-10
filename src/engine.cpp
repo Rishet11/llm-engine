@@ -115,6 +115,7 @@ struct ActSrc {
     int n = 0;
     int64_t k = 0;
     bool q8_ready = false;
+    bool sums_ready = false;  // per-block int8 sums (needed by the Q4_0 x8 kernels)
 };
 
 }  // namespace
@@ -137,6 +138,7 @@ struct Context::Impl {
     // scratch (sized for n_batch tokens)
     Array<float> x, xn, q, k, v, attn_out, tmp, gate, up, hbuf, rope_tab;
     Array<uint8_t> q8buf;
+    Array<int16_t> q8sums;  // per token, per block: sum of the quants
     Array<float> attn_scratch;  // per thread: scores + probabilities
     std::vector<float> logits;
     int logits_rows = 0;
@@ -176,6 +178,7 @@ struct Context::Impl {
         hbuf.allocate(nb * c.n_ff);
         rope_tab.allocate(nb * c.rope_dims);
         q8buf.allocate(nb * act_row_bytes(DType::Q8_0, max_k));
+        q8sums.allocate(nb * static_cast<size_t>(max_k / kQK));
         attn_scratch.allocate(static_cast<size_t>(pool.size()) * 2 * (n_ctx_pad + 32));
     }
 
@@ -197,6 +200,7 @@ struct Context::Impl {
         mv.n = w.n;
         mv.data = w.data;
         mv.row_bytes = w.row_bytes;
+        mv.x8 = w.x8;
         return mv;
     }
 
@@ -216,6 +220,19 @@ struct Context::Impl {
             }
             av.data = q8buf.data();
             av.stride_bytes = stride;
+            if (wt == DType::Q4_0) {
+                const size_t nbk = static_cast<size_t>(a.k / kQK);
+                if (!a.sums_ready) {
+                    const double t0 = profiling ? now_sec() : 0.0;
+                    for_tokens(a.n, [&](int i) {
+                        q8_block_sums(reinterpret_cast<const block_q8_0*>(q8buf.data() + i * stride), static_cast<int64_t>(nbk), q8sums.data() + i * nbk);
+                    });
+                    a.sums_ready = true;
+                    if (profiling) prof.quant += now_sec() - t0;
+                }
+                av.sums = q8sums.data();
+                av.sums_stride = nbk;
+            }
         } else {
             av.data = a.f;
             av.stride_bytes = static_cast<size_t>(a.k) * sizeof(float);
@@ -236,8 +253,10 @@ struct Context::Impl {
             av[j] = act_view(act, mv[j].type);
         }
         const size_t target_bytes = act.n == 1 ? (48u << 10) : (160u << 10);
+        int align[4];
         for (int j = 0; j < nj; ++j) {
-            int rows = static_cast<int>(std::max<size_t>(4, (target_bytes / mv[j].row_bytes) & ~size_t(3)));
+            align[j] = mv[j].x8 ? 8 : 4;  // chunk boundaries must keep 8-row groups intact for x8 weights
+            const int rows = static_cast<int>(std::max<size_t>(align[j], (target_bytes / mv[j].row_bytes) / align[j] * align[j]));
             chunk[j] = rows;
         }
         // make sure there is enough parallel slack
@@ -250,8 +269,8 @@ struct Context::Impl {
             if (total >= 3 * nth) break;
             bool shrunk = false;
             for (int j = 0; j < nj; ++j) {
-                if (chunk[j] > 4) {
-                    chunk[j] = std::max(4, (chunk[j] / 2) & ~3);
+                if (chunk[j] > align[j]) {
+                    chunk[j] = std::max(align[j], chunk[j] / 2 / align[j] * align[j]);
                     shrunk = true;
                 }
             }

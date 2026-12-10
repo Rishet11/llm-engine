@@ -2,6 +2,7 @@
 #pragma once
 
 #include <cstdint>
+#include <cstdlib>
 #include <memory>
 #include <string>
 #include <vector>
@@ -18,6 +19,9 @@ struct Weight {
     int64_t n = 0;  // number of rows (ggml ne[1])
     const uint8_t* data = nullptr;
     size_t row_bytes = 0;
+    // Q4_0 matrices used as matmul operands are repacked at load time into the 8-row interleaved
+    // layout of quant.h (block_q4_0x8); null when not repacked. `data` always stays valid.
+    const uint8_t* x8 = nullptr;
 };
 
 struct LayerWeights {
@@ -59,7 +63,16 @@ struct ModelConfig {
 class Model {
 public:
     // Opens `path`, validates metadata and tensor shapes/types. Throws GGUFError / TokenizerError.
-    static std::unique_ptr<Model> load(const std::string& path, bool load_tokenizer = true);
+    struct LoadOptions {
+        bool load_tokenizer = true;
+        bool repack_q4_0 = true;  // build the 8-row interleaved copy of Q4_0 matmul weights (see Weight::x8)
+    };
+    static std::unique_ptr<Model> load(const std::string& path, const LoadOptions& opts);
+    static std::unique_ptr<Model> load(const std::string& path, bool load_tokenizer = true) {
+        LoadOptions o;
+        o.load_tokenizer = load_tokenizer;
+        return load(path, o);
+    }
 
     const ModelConfig& cfg() const { return cfg_; }
     const GGUFFile& gguf() const { return *gguf_; }
@@ -78,6 +91,7 @@ public:
 
 private:
     Model() = default;
+    void repack_q4_0(const std::vector<Weight*>& weights);
     std::string path_;
     std::unique_ptr<GGUFFile> gguf_;
     std::unique_ptr<Tokenizer> tok_;
@@ -86,6 +100,10 @@ private:
     const float* output_norm_ = nullptr;
     const float* rope_freqs_ = nullptr;
     std::vector<LayerWeights> layers_;
+    struct AlignedFree {
+        void operator()(uint8_t* p) const { std::free(p); }
+    };
+    std::vector<std::unique_ptr<uint8_t, AlignedFree>> packed_;  // owns the repacked copies
 };
 
 }  // namespace llm

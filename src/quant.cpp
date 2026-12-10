@@ -79,6 +79,33 @@ void quantize_row_q8_0(const float* x, block_q8_0* y, int64_t k) {
 #endif
 }
 
+void repack_q4_0_x8(const block_q4_0* src, int64_t n_rows, int64_t nb, block_q4_0x8* dst) {
+    for (int64_t rg = 0; rg < n_rows / 8; ++rg) {
+        for (int64_t b = 0; b < nb; ++b) {
+            block_q4_0x8& o = dst[rg * nb + b];
+            for (int r = 0; r < 8; ++r) {
+                const block_q4_0& in = src[(rg * 8 + r) * nb + b];
+                o.d[r] = in.d;
+                for (int g = 0; g < 4; ++g) std::memcpy(o.qs + 32 * g + 4 * r, in.qs + 4 * g, 4);
+            }
+        }
+    }
+}
+
+int q4_0_x8_get(const block_q4_0x8& b, int r, int e) {
+    const int byte = e & 15;  // element e lives in byte e%16 (low nibble for e < 16, high nibble otherwise)
+    const uint8_t v = b.qs[32 * (byte / 4) + 4 * r + (byte % 4)];
+    return e < 16 ? (v & 0x0F) : (v >> 4);
+}
+
+void q8_block_sums(const block_q8_0* y, int64_t nb, int16_t* sums) {
+    for (int64_t i = 0; i < nb; ++i) {
+        int s = 0;
+        for (int j = 0; j < kQK; ++j) s += y[i].qs[j];
+        sums[i] = static_cast<int16_t>(s);
+    }
+}
+
 void quantize_row_q4_0_ref(const float* x, block_q4_0* y, int64_t k) {
     const int64_t nb = k / kQK;
     for (int64_t i = 0; i < nb; ++i) {

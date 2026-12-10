@@ -48,6 +48,11 @@ struct MatView {
     int64_t n = 0;          // output features (number of rows)
     const uint8_t* data = nullptr;
     size_t row_bytes = 0;
+    // Q4_0 only: when set, the weights are read from this block_q4_0x8 array (rows interleaved by
+    // 8, see quant.h) instead of `data`, and row ranges passed to matmul_range must be multiples
+    // of 8. Mirrors llama.cpp's repacked Q4_0 matmuls, whose per-output accumulation (one float
+    // fma per block) the x8 kernels reproduce bit for bit.
+    const uint8_t* x8 = nullptr;
 };
 
 // Activations for a batch of `n_tok` tokens, already converted for the weight type:
@@ -58,6 +63,10 @@ struct ActView {
     int n_tok = 0;
     int64_t k = 0;
     size_t stride_bytes = 0;  // bytes between consecutive tokens
+    // Optional, Q8_0 activations only: per token a row of k/32 int16 block sums (see q8_block_sums),
+    // `sums_stride` elements apart. Used by the Q4_0 x8 kernels; computed on the fly when null.
+    const int16_t* sums = nullptr;
+    size_t sums_stride = 0;
 };
 
 // True when weights of type `t` consume Q8_0-quantised activations.
@@ -75,7 +84,8 @@ bool matmul_supported(DType t);
 // tokens is used (the per-output accumulation order is the same for the quantised types).
 void matmul_range(const MatView& w, const ActView& a, float* out, int64_t ldo, int64_t r0, int64_t r1);
 
-// Scalar reference: same contract, double accumulation, no tiling.
+// Scalar reference: same contract, double accumulation, no tiling. For a view with `x8` set it
+// emulates the x8 kernels' float arithmetic exactly (one std::fma per block and output).
 namespace ref {
 void matmul_range(const MatView& w, const ActView& a, float* out, int64_t ldo, int64_t r0, int64_t r1);
 }

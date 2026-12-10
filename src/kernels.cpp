@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstring>
 #include <limits>
+#include <vector>
 
 #include "fp16.h"
 
@@ -55,7 +56,32 @@ float vec_dot_q4_0_q8_0(const block_q4_0* x, const block_q8_0* y, int nb) {
     return static_cast<float>(s);
 }
 
+// Q4_0 x8 layout: acc = fma(float(isum), d_w * d_a, acc) once per block, isum an exact int32.
+static void matmul_x8(const MatView& w, const ActView& a, float* out, int64_t ldo, int64_t r0, int64_t r1) {
+    const int nb = static_cast<int>(w.k / kQK);
+    const block_q4_0x8* wb = reinterpret_cast<const block_q4_0x8*>(w.x8);
+    for (int t = 0; t < a.n_tok; ++t) {
+        const block_q8_0* y = reinterpret_cast<const block_q8_0*>(static_cast<const uint8_t*>(a.data) + static_cast<size_t>(t) * a.stride_bytes);
+        for (int64_t r = r0; r < r1; ++r) {
+            const block_q4_0x8* g = wb + (r / 8) * nb;
+            const int lane = static_cast<int>(r % 8);
+            float acc = 0.0f;
+            for (int b = 0; b < nb; ++b) {
+                int isum = 0;
+                for (int e = 0; e < kQK; ++e) isum += (q4_0_x8_get(g[b], lane, e) - 8) * static_cast<int>(y[b].qs[e]);
+                const float scale = fp16_to_fp32(g[b].d[lane]) * fp16_to_fp32(y[b].d);
+                acc = std::fma(static_cast<float>(isum), scale, acc);
+            }
+            out[static_cast<size_t>(t) * ldo + r] = acc;
+        }
+    }
+}
+
 void matmul_range(const MatView& w, const ActView& a, float* out, int64_t ldo, int64_t r0, int64_t r1) {
+    if (w.type == DType::Q4_0 && w.x8) {
+        matmul_x8(w, a, out, ldo, r0, r1);
+        return;
+    }
     const int nb = static_cast<int>(w.k / kQK);
     for (int t = 0; t < a.n_tok; ++t) {
         const uint8_t* act = static_cast<const uint8_t*>(a.data) + static_cast<size_t>(t) * a.stride_bytes;
@@ -332,6 +358,89 @@ void matmul_q(const MatView& w, const ActView& a, float* out, int64_t ldo, int64
     }
 }
 
+// ---- Q4_0 weights in the 8-row interleaved layout x Q8_0 activations -----------------------
+//
+// One output per 32-bit lane: the 8 rows of a group are computed together. With w' = stored
+// nibble (q + 8, 0..15) and y the int8 activations, sum((w' - 8) * y) = sum(w' * y) - 8 * sum(y),
+// where the first term comes from maddubs/madd (exact) and sum(y) is precomputed per activation
+// block. The block result is converted to float and accumulated with a single fma, as in
+// llama.cpp's repacked gemv/gemm, so decode and batched results are identical to it.
+
+inline __m256i bcast_i8x4(const int8_t* p) {
+    int32_t v;
+    std::memcpy(&v, p, sizeof v);
+    return _mm256_set1_epi32(v);
+}
+
+template <int T>
+inline void tile_x8(const block_q4_0x8* wb, const block_q8_0* const* ar, const int16_t* const* sr, int nb, __m256* acc) {
+    const __m256i m4 = _mm256_set1_epi8(0x0F);
+    const __m256i ones = _mm256_set1_epi16(1);
+    for (int t = 0; t < T; ++t) acc[t] = _mm256_setzero_ps();
+    for (int ib = 0; ib < nb; ++ib) {
+        const block_q4_0x8& b = wb[ib];
+        __m256i s16[T];
+        for (int t = 0; t < T; ++t) s16[t] = _mm256_setzero_si256();
+        for (int g = 0; g < 4; ++g) {
+            const __m256i w = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(b.qs) + g);
+            const __m256i lo = _mm256_and_si256(w, m4);
+            const __m256i hi = _mm256_and_si256(_mm256_srli_epi16(w, 4), m4);
+            for (int t = 0; t < T; ++t) {
+                const block_q8_0& y = ar[t][ib];
+                const __m256i p = _mm256_add_epi16(_mm256_maddubs_epi16(lo, bcast_i8x4(y.qs + 4 * g)),
+                                                   _mm256_maddubs_epi16(hi, bcast_i8x4(y.qs + 16 + 4 * g)));
+                s16[t] = _mm256_add_epi16(s16[t], p);  // |each lane| <= 8 * 2 * 15 * 127 < 2^15
+            }
+        }
+        const __m256 dw = _mm256_cvtph_ps(_mm_loadu_si128(reinterpret_cast<const __m128i*>(b.d)));
+        for (int t = 0; t < T; ++t) {
+            const __m256i isum = _mm256_sub_epi32(_mm256_madd_epi16(s16[t], ones), _mm256_set1_epi32(8 * static_cast<int>(sr[t][ib])));
+            const __m256 scale = _mm256_mul_ps(dw, _mm256_set1_ps(fp16_to_fp32(ar[t][ib].d)));
+            acc[t] = _mm256_fmadd_ps(_mm256_cvtepi32_ps(isum), scale, acc[t]);
+        }
+    }
+}
+
+template <int T>
+inline void rows_x8(const block_q4_0x8* wb, const uint8_t* act, size_t astride, const int16_t* sums, size_t sstride, int t0, float* out, int64_t ldo,
+                    int64_t r0, int64_t r1, int nb) {
+    const block_q8_0* ar[T];
+    const int16_t* sr[T];
+    for (int i = 0; i < T; ++i) {
+        ar[i] = reinterpret_cast<const block_q8_0*>(act + static_cast<size_t>(t0 + i) * astride);
+        sr[i] = sums + static_cast<size_t>(t0 + i) * sstride;
+    }
+    for (int64_t r = r0; r < r1; r += 8) {
+        __m256 acc[T];
+        tile_x8<T>(wb + (r / 8) * nb, ar, sr, nb, acc);
+        for (int t = 0; t < T; ++t) _mm256_storeu_ps(out + static_cast<size_t>(t0 + t) * ldo + r, acc[t]);
+    }
+}
+
+void matmul_x8(const MatView& w, const ActView& a, float* out, int64_t ldo, int64_t r0, int64_t r1) {
+    if ((r0 | r1) & 7) throw GGUFError("matmul: x8 row range must be a multiple of 8");
+    const int nb = static_cast<int>(w.k / kQK);
+    const block_q4_0x8* wb = reinterpret_cast<const block_q4_0x8*>(w.x8);
+    const uint8_t* act = static_cast<const uint8_t*>(a.data);
+    const int16_t* sums = a.sums;
+    size_t sstride = a.sums_stride;
+    std::vector<int16_t> local;
+    if (!sums) {  // callers that did not precompute the block sums
+        sstride = static_cast<size_t>(nb);
+        local.resize(static_cast<size_t>(a.n_tok) * sstride);
+        for (int t = 0; t < a.n_tok; ++t) q8_block_sums(reinterpret_cast<const block_q8_0*>(act + static_cast<size_t>(t) * a.stride_bytes), nb, local.data() + t * sstride);
+        sums = local.data();
+    }
+    int t0 = 0;
+    while (t0 < a.n_tok) {
+        const int rem = a.n_tok - t0;
+        if (rem >= 4) { rows_x8<4>(wb, act, a.stride_bytes, sums, sstride, t0, out, ldo, r0, r1, nb); t0 += 4; }
+        else if (rem == 3) { rows_x8<3>(wb, act, a.stride_bytes, sums, sstride, t0, out, ldo, r0, r1, nb); t0 += 3; }
+        else if (rem == 2) { rows_x8<2>(wb, act, a.stride_bytes, sums, sstride, t0, out, ldo, r0, r1, nb); t0 += 2; }
+        else { rows_x8<1>(wb, act, a.stride_bytes, sums, sstride, t0, out, ldo, r0, r1, nb); t0 += 1; }
+    }
+}
+
 // ---- float weights (F32 / F16) x F32 activations ------------------------------------------
 
 template <bool F16W, int R, int T>
@@ -408,6 +517,10 @@ void matmul_f(const MatView& w, const ActView& a, float* out, int64_t ldo, int64
 }  // namespace
 
 void matmul_range(const MatView& w, const ActView& a, float* out, int64_t ldo, int64_t r0, int64_t r1) {
+    if (w.type == DType::Q4_0 && w.x8) {
+        matmul_x8(w, a, out, ldo, r0, r1);
+        return;
+    }
     switch (w.type) {
         case DType::Q4_0: matmul_q<true>(w, a, out, ldo, r0, r1); return;
         case DType::Q8_0: matmul_q<false>(w, a, out, ldo, r0, r1); return;
