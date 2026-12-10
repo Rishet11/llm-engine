@@ -138,16 +138,19 @@ def _scaling(best, test, fname, title, bw):
     plt.close(fig)
 
 
-def plot(rows, bw=None):
+def plot(rows, bw=None, prefix="bench"):
     best = _best(rows)
     if not best:
         return
-    _bars(best, "tg128", "bench_tg128.png", "Token generation (tg128), tokens/s, max threads")
-    _bars(best, "pp512", "bench_pp512.png", "Prompt processing (pp512), tokens/s, max threads")
-    _scaling(best, "tg128", "bench_scaling_tg128.png", "tg128 scaling with threads", bw)
-    _scaling(best, "pp512", "bench_scaling_pp512.png", "pp512 scaling with threads", bw)
+    _bars(best, "tg128", f"{prefix}_tg128.png", "Token generation (tg128), tokens/s, max threads")
+    _bars(best, "pp512", f"{prefix}_pp512.png", "Prompt processing (pp512), tokens/s, max threads")
+    _scaling(best, "tg128", f"{prefix}_scaling_tg128.png", "tg128 scaling with threads", bw)
+    _scaling(best, "pp512", f"{prefix}_scaling_pp512.png", "pp512 scaling with threads", bw)
 
 
 if __name__ == "__main__":
-    with open(os.path.join(RESULTS, "bench.csv")) as f:
-        plot(list(csv.DictReader(f)))
+    import sys
+    tag = sys.argv[1] if len(sys.argv) > 1 else "main"
+    pre = "bench" if tag == "main" else f"bench_{tag}"
+    with open(os.path.join(RESULTS, f"{pre}.csv")) as f:
+        plot(list(csv.DictReader(f)), prefix=pre)

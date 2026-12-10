@@ -5,11 +5,12 @@ For every model x quant x thread count x flash-attn setting it runs
     llama-bench -m X -p 512 -n 128 -r 5 -t T -fa {0|1} -o json            (reference; repack ON = stock default)
     llm bench --model X -p 512 -n 128 -r 5 -t T --json                     (this engine, skipped if the binary is missing)
 interleaved (A B A B ... for --rounds rounds, so slow drift of the shared VM hits both engines alike) and appends the raw
-results to results/raw/bench_raw.jsonl (resume-able: finished invocations are skipped). `report` then pools the repetitions
-and writes results/bench.csv, results/bench.md, results/bench.png (plot_bench.py) and results/bench_meta.json.
+results to results/raw/bench_raw_<tag>.jsonl (resume-able: finished invocations are skipped). `report` then pools the repetitions
+and writes results/bench.csv, results/bench.md, results/bench_*.png (plot_bench.py) and results/bench_meta.json
+(tag other than 'main' => results/bench_<tag>.* , e.g. --tag ref for the llama.cpp-only reference sweep).
 
 Noise control (this is a shared KVM guest): before every invocation the script waits for the machine to be idle (CPU use of
-foreign processes below --idle-thresh, measured from /proc/stat); during the invocation it records VM steal time and the CPU
+foreign processes below --idle-thresh, measured from /proc/stat; waits at most 4 min, the VM is never fully idle); during the invocation it records VM steal time and the CPU
 share consumed by foreign processes (/proc/stat total busy minus the child's own rusage). Invocations with foreign load or
 steal above --noise-thresh are flagged `noisy` and re-run (up to --retries); persistently noisy ones are kept but marked.
 
@@ -39,7 +40,7 @@ ASSETS = os.environ.get("ASSETS_ROOT", "/tmp/llm-assets")
 LLAMA_BENCH = os.path.join(ASSETS, "llama.cpp/build/bin/llama-bench")
 MODELS_DIR = os.path.join(ASSETS, "models")
 RESULTS = os.path.join(REPO, "results")
-RAW = os.path.join(RESULTS, "raw", "bench_raw.jsonl")
+RAW_DIR = os.path.join(RESULTS, "raw")
 FAMILIES = {"qwen": "qwen2.5-0.5b-instruct", "llama": "llama-3.2-1b-instruct"}
 MACHINE_LABEL = "AMD EPYC 7003 cloud VM, 8 vCPU"
 LLAMA_CPP = "v1.1.1 (1579b02545274244eb159d204218d8dfab37baf0)"
@@ -77,7 +78,7 @@ def foreign_load(duration=2.0):
     return (b1 - b0) / dt, (s1 - s0) / dt           # busy fraction of all CPUs, steal fraction
 
 
-def wait_idle(thresh, timeout=1800):
+def wait_idle(thresh, timeout=240):
     t0 = time.time()
     quiet = 0
     last = None
@@ -146,10 +147,18 @@ def run_ours(llm, path, threads, reps):
     return {"pp512": j["pp"]["tps"], "tg128": j["tg"]["tps"]}, noise, " ".join(cmd)
 
 
-def load_raw():
+def raw_path(tag):
+    return os.path.join(RAW_DIR, f"bench_raw_{tag}.jsonl")
+
+
+def suffix(tag):
+    return "" if tag == "main" else f"_{tag}"
+
+
+def load_raw(tag):
     rows = []
-    if os.path.exists(RAW):
-        for l in open(RAW):
+    if os.path.exists(raw_path(tag)):
+        for l in open(raw_path(tag)):
             if l.strip():
                 rows.append(json.loads(l))
     return rows
@@ -157,16 +166,16 @@ def load_raw():
 
 def cmd_run(a):
     llm = os.path.abspath(a.llm)
-    os.makedirs(os.path.dirname(RAW), exist_ok=True)
+    os.makedirs(RAW_DIR, exist_ok=True)
     engines = a.engines.split(",")
     if "ours" in engines and not os.access(llm, os.X_OK):
         print(f"engine binary {llm} not found; running llama.cpp only", file=sys.stderr)
         engines = [e for e in engines if e != "ours"]
-    done = {(r["engine"], r["family"], r["quant"], r["threads"], r["fa"], r["round"]) for r in load_raw()
+    done = {(r["engine"], r["family"], r["quant"], r["threads"], r["fa"], r["round"]) for r in load_raw(a.tag)
             if not r.get("noisy") or r.get("final")}
     fas = a.fa.split(",")
-    configs = [(f, q, t) for f in a.models.split(",") for q in a.quants.split(",")
-               for t in [int(x) for x in a.threads.split(",")]]
+    configs = [(f, q, t) for t in [int(x) for x in a.threads.split(",")] for f in a.models.split(",")
+               for q in a.quants.split(",")]          # thread count outermost: list the important ones (8, 4) first
     # per round: llama.cpp (first fa) -> ours -> llama.cpp (remaining fa): the engines are interleaved; the engine runs once per
     # round (single attention path, recorded with fa="n/a"). Only thread counts in --fa-full-threads get every fa value; the
     # others use the first one (stock default = flash attention enabled), to bound the runtime of the 1- and 2-thread runs.
@@ -184,6 +193,11 @@ def cmd_run(a):
 
     total = sum(len(order_for(t)) for (_, _, t) in configs)
     k = 0
+    lock = os.path.join(ASSETS, "BENCH_RUNNING")
+    with open(lock, "w") as f:
+        f.write(f"run_bench.py pid {os.getpid()} started {time.strftime('%F %T')}; {total} invocations; please keep the CPU free\n")
+    import atexit
+    atexit.register(lambda: os.path.exists(lock) and os.remove(lock))
     for (fam, q, t) in configs:
         path = model_path(fam, q)
         if not os.path.exists(path):
@@ -195,7 +209,7 @@ def cmd_run(a):
             if key in done:
                 print(f"[{k}/{total}] skip (done) {key}")
                 continue
-            thr = a.idle_thresh if a.idle_thresh is not None else 0.03 + 0.04 * max(0, (os.cpu_count() or 8) - t)
+            thr = a.idle_thresh if a.idle_thresh is not None else 0.15 + 0.04 * max(0, (os.cpu_count() or 8) - t)
             for attempt in range(a.retries + 1):
                 ok, idle = wait_idle(thr)
                 print(f"[{k}/{total}] {eng} {fam}-{q} t={t} fa={fa} round={rnd} attempt={attempt} (idle pre-check {idle:.3f})",
@@ -210,15 +224,15 @@ def cmd_run(a):
                     break
                 noisy = noise["foreign_cpu"] > thr or noise["steal"] > 0.03
                 final = (not noisy) or attempt == a.retries
-                rec = dict(engine=eng, family=fam, quant=q, threads=t, fa=fa, round=rnd, cmd=cmd, noisy=noisy,
+                rec = dict(tag=a.tag, engine=eng, family=fam, quant=q, threads=t, fa=fa, round=rnd, cmd=cmd, noisy=noisy,
                            final=final, attempt=attempt, ts=time.strftime("%Y-%m-%dT%H:%M:%S"), results=res, **noise)
-                with open(RAW, "a") as f:
+                with open(raw_path(a.tag), "a") as f:
                     f.write(json.dumps(rec) + "\n")
                 print(f"  pp512 {statistics.mean(res['pp512']):.1f} t/s, tg128 {statistics.mean(res['tg128']):.2f} t/s; "
                       f"foreign_cpu={noise['foreign_cpu']:.3f} steal={noise['steal']:.3f} noisy={noisy}", flush=True)
                 if not noisy:
                     break
-    print("raw results in", RAW)
+    print("raw results in", raw_path(a.tag))
 
 
 # --------------------------------------------------------------------------------------------------- reporting
@@ -232,17 +246,18 @@ def read_stream_bw():
     p = os.path.join(RESULTS, "stream.csv")
     if os.path.exists(p):
         for r in csv.DictReader(open(p)):
-            if r["kernel"] == "read":
-                bw[int(r["threads"])] = float(r["best_gbps"])
+            if r["kernel"] in ("read", "read_dyn"):          # larger of static / dynamic scheduling
+                t = int(r["threads"])
+                bw[t] = max(bw.get(t, 0.0), float(r["best_gbps"]))
     return bw
 
 
 def cmd_report(a):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from bytes_per_token import bytes_per_token
-    raw = [r for r in load_raw() if r.get("final")]
+    raw = [r for r in load_raw(a.tag) if r.get("final")]
     if not raw:
-        sys.exit("no raw results; run `run_bench.py run` first")
+        sys.exit(f"no raw results for tag {a.tag}; run `run_bench.py run --tag {a.tag}` first")
     bw = read_stream_bw()
     # pool repetitions over rounds
     pooled = {}
@@ -265,35 +280,37 @@ def cmd_report(a):
         if test == "tg128" and t in bw:
             ceil = bw[t] * 1e9 / bpt[path]["total_bytes"]
             pct = 100.0 * m / ceil
-        rows.append(dict(engine="llama.cpp" if eng == "llama" else "ours", model=FAMILIES[fam], quant=q, threads=t,
-                         flash_attn=fa if eng == "llama" else "n/a", test=test, tps_mean=round(m, 3), tps_std=round(s, 3),
-                         n_runs=len(pooled[k]), noisy_invocations=noisy_n[k],
+        rows.append(dict(engine="llama.cpp" if eng == "llama" else "ours", model=FAMILIES[fam], quant=q, threads=t, test=test,
+                         tps_mean=round(m, 3), tps_std=round(s, 3), n_runs=len(pooled[k]),
+                         flash_attn=fa if eng == "llama" else "n/a",
+                         tps_median=round(statistics.median(pooled[k]), 3), tps_max=round(max(pooled[k]), 3),
+                         noisy_invocations=noisy_n[k],
                          read_bw_gbps=bw.get(t) if test == "tg128" else None,
                          bytes_per_token_mb=round(bpt[path]["total_bytes"] / 1e6, 2) if test == "tg128" else None,
                          ceiling_tps=round(ceil, 2) if ceil else None, pct_of_ceiling=round(pct, 1) if pct else None,
                          machine=MACHINE_LABEL, cpu=cpu, n_vcpu=os.cpu_count(), llama_cpp=LLAMA_CPP))
     os.makedirs(RESULTS, exist_ok=True)
-    with open(os.path.join(RESULTS, "bench.csv"), "w", newline="") as f:
+    with open(os.path.join(RESULTS, f"bench{suffix(a.tag)}.csv"), "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
         w.writeheader()
         w.writerows(rows)
-    write_md(rows, raw, bw, bpt)
+    write_md(rows, raw, bw, bpt, a.tag)
     meta = dict(machine=MACHINE_LABEL, cpu=cpu, n_vcpu=os.cpu_count(), kernel=platform.release(), llama_cpp=LLAMA_CPP,
                 stream_read_gbps=bw, invocations=len(raw),
                 noisy_final_invocations=sum(1 for r in raw if r["noisy"]),
                 max_steal=max(r["steal"] for r in raw), max_foreign_cpu=max(r["foreign_cpu"] for r in raw),
                 commands=sorted({re.sub(r"-m \S+", "-m MODEL", r["cmd"]) for r in raw}),
                 bytes_per_token={os.path.basename(p): v for p, v in bpt.items()})
-    json.dump(meta, open(os.path.join(RESULTS, "bench_meta.json"), "w"), indent=1)
+    json.dump(meta, open(os.path.join(RESULTS, f"bench{suffix(a.tag)}_meta.json"), "w"), indent=1)
     try:
         import plot_bench
-        plot_bench.plot(rows, bw)
+        plot_bench.plot(rows, bw, prefix=f"bench{suffix(a.tag)}")
     except ImportError as e:
         print("plotting skipped:", e)
-    print("wrote results/bench.csv, results/bench.md, results/bench_meta.json")
+    print(f"wrote results/bench{suffix(a.tag)}.csv / .md / _meta.json / PNGs")
 
 
-def write_md(rows, raw, bw, bpt):
+def write_md(rows, raw, bw, bpt, tag):
     idx = {}
     for r in rows:
         idx[(r["engine"], r["model"], r["quant"], r["threads"], r["flash_attn"], r["test"])] = r
@@ -312,7 +329,7 @@ def write_md(rows, raw, bw, bpt):
          "single-token decodes from an empty cache. llama.cpp: CPU-only Release build, GGML_NATIVE, OpenMP, "
          "q4_0 weights repacked to the 8x8 interleaved layout on AVX2 (stock default), KV f16.", ""]
     if bw:
-        L.append("Measured memory read bandwidth (bench/stream, read-sum kernel, 1.5 GiB working set, best of 15): " +
+        L.append("Measured memory read bandwidth (bench/stream read-sum kernels, 512 MiB array, best of all passes/iterations): " +
                  ", ".join(f"{t}T {v:.1f} GB/s" for t, v in sorted(bw.items())) + ".")
         L.append("")
     nn = sum(1 for r in raw if r["noisy"])
@@ -350,7 +367,7 @@ def write_md(rows, raw, bw, bpt):
     L += ["Ceiling = measured read bandwidth at the same thread count / bytes read per token (all block weights + LM head "
           "(the full tied `token_embd` matrix, both models are tied) + mean KV bytes over the 128 tokens). Where "
           "'% ceil' is far below 100% the engine is limited by compute / synchronisation at that thread count, not by DRAM.", ""]
-    open(os.path.join(RESULTS, "bench.md"), "w").write("\n".join(L) + "\n")
+    open(os.path.join(RESULTS, f"bench{suffix(tag)}.md"), "w").write("\n".join(L) + "\n")
 
 
 def main():
@@ -359,19 +376,22 @@ def main():
     r = sub.add_parser("run")
     r.add_argument("--models", default="qwen,llama")
     r.add_argument("--quants", default="f16,q8_0,q4_0")
-    r.add_argument("--threads", default="1,2,4,8")
+    r.add_argument("--threads", default="8,4,2,1")
     r.add_argument("--fa", default="1,0", help="llama-bench -fa values, stock default (auto -> enabled on CPU) first")
     r.add_argument("--fa-full-threads", default="4,8", help="thread counts that run every --fa value (others: first only)")
     r.add_argument("--engines", default="llama,ours")
     r.add_argument("--rounds", type=int, default=1)
     r.add_argument("--reps", type=int, default=5)
     r.add_argument("--llm", default=os.path.join(REPO, "build", "llm"))
+    r.add_argument("--tag", default="main", help="result set name; raw file results/raw/bench_raw_<tag>.jsonl, outputs results/bench[_<tag>].*")
     r.add_argument("--idle-thresh", type=float, default=None,
-                   help="max foreign CPU fraction (of the whole VM) to start/accept a run; default 0.03 + 0.04*(ncpu - threads), "
-                        "i.e. 3%% when all CPUs are used, looser when spare cores can absorb other processes")
-    r.add_argument("--retries", type=int, default=3)
+                   help="max foreign CPU fraction (of the whole VM) to start/accept a run; default 0.15 + 0.04*(ncpu - threads). "
+                        "This VM is shared with other projects' jobs and is never fully idle (measured minimum 6%%, median ~20%% "
+                        "foreign load), so a stricter default would never be met")
+    r.add_argument("--retries", type=int, default=2)
     r.set_defaults(fn=cmd_run)
     p = sub.add_parser("report")
+    p.add_argument("--tag", default="main")
     p.set_defaults(fn=cmd_report)
     a = ap.parse_args()
     a.fn(a)
