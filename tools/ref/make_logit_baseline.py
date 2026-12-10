@@ -39,6 +39,11 @@ def main():
          "HF transformers float32 (eager attention) on identical token ids, all positions of the 20 prompts "
          "(`prompts/prompts20.txt`), logits float32 `[n_tokens, n_vocab]`. "
          "Errors are |llama.cpp - HF| over all positions and vocabulary entries. AMD EPYC 7003 cloud VM, 8 vCPU.", "",
+         "Reading the table: the f32 row is NOT zero because llama.cpp keeps K/V in f16 and (flash-attn off) rounds Q and the "
+         "softmax probabilities to f16 inside attention; Qwen2.5 (large biased K) is far more sensitive to that than Llama-3.2. "
+         "An engine without those f16 roundings matches HF to ~1e-4 (observed for the dev engine's f32 path on prompts 0 and 14). Quantized rows add the weight/activation quantization "
+         "error of the format; position 0 (attention sink, no context) carries the largest errors. For quantized models compare "
+         "the engine with the *same-quant* llama.cpp logits (`compare_logits.py --ref-kind llama`) rather than with HF.", "",
          "| model | quant | worst max-abs | mean of per-prompt max-abs | mean-abs | top-1 agreement | max KL(HF‖llama) | mean KL |",
          "|---|---|---:|---:|---:|---:|---:|---:|"]
     for fam, stem0 in FAMILIES.items():

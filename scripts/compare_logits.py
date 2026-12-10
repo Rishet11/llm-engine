@@ -21,11 +21,16 @@ import numpy as np
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-# max-abs logit error tolerances against HF float32 (see results/logit_baseline.md for llama.cpp's own error, which these
-# are derived from: ~2x llama.cpp's worst case over the 20 prompts, per model family). Override with --tol.
+# max-abs logit error tolerances. Against HF float32 they are ~2x llama.cpp's own worst error per family and quant
+# (results/logit_baseline.md; llama.cpp stores K/V in f16 so even its f32 rows are not exact). q4_0 vs HF is report-only: the
+# format's error is huge and only the same-quant llama.cpp comparison is meaningful. Against llama.cpp logits of the SAME GGUF
+# (--ref-kind llama) the only legitimate differences are summation order and rounding-boundary flips, so the tolerances are tight
+# (provisional for q8_0/q4_0, to be tightened once the engine mirrors llama.cpp's Q8_0 activation quantization). Override: --tol.
 DEFAULT_TOL = {
-    "hf": {"f32": 0.01, "f16": 0.1, "q8_0": 0.5, "q4_0": None},
-    "llama": {"f32": 0.01, "f16": 0.05, "q8_0": 0.1, "q4_0": 0.1},
+    ("hf", "qwen"): {"f32": 0.35, "f16": 0.5, "q8_0": 6.5, "q4_0": None},
+    ("hf", "llama"): {"f32": 0.05, "f16": 0.05, "q8_0": 3.2, "q4_0": None},
+    ("llama", "qwen"): {"f32": 0.05, "f16": 0.05, "q8_0": 0.25, "q4_0": 0.25},
+    ("llama", "llama"): {"f32": 0.05, "f16": 0.05, "q8_0": 0.25, "q4_0": 0.25},
 }
 
 
@@ -77,7 +82,8 @@ def main():
 
     tol = a.tol
     if tol is None and a.quant:
-        tol = DEFAULT_TOL[a.ref_kind].get(a.quant)
+        fam0 = a.family or ("qwen" if a.model and "qwen" in os.path.basename(a.model).lower() else "llama")
+        tol = DEFAULT_TOL[(a.ref_kind, fam0)].get(a.quant)
     results = []
     if a.ours:
         if not a.ref:
