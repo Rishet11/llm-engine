@@ -1,0 +1,582 @@
+{
+ "engine": "/tmp/llm-assets/engine_bin/llm_d99e1a7",
+ "threads": 8,
+ "tokens": {
+  "qwen-f32": {
+   "ok": true,
+   "exact": 20,
+   "total": 20,
+   "failures": 0,
+   "seconds": 39.2
+  },
+  "qwen-f16": {
+   "ok": true,
+   "exact": 20,
+   "total": 20,
+   "failures": 0,
+   "seconds": 35.6
+  },
+  "qwen-q8_0": {
+   "ok": true,
+   "exact": 20,
+   "total": 20,
+   "failures": 0,
+   "seconds": 26.6
+  },
+  "qwen-q4_0": {
+   "ok": true,
+   "exact": 20,
+   "total": 20,
+   "failures": 0,
+   "seconds": 12.2
+  },
+  "llama-f32": {
+   "ok": true,
+   "exact": 20,
+   "total": 20,
+   "failures": 0,
+   "seconds": 80.4
+  },
+  "llama-f16": {
+   "ok": true,
+   "exact": 20,
+   "total": 20,
+   "failures": 0,
+   "seconds": 60.8
+  },
+  "llama-q8_0": {
+   "ok": true,
+   "exact": 20,
+   "total": 20,
+   "failures": 0,
+   "seconds": 26.5
+  },
+  "llama-q4_0": {
+   "ok": true,
+   "exact": 20,
+   "total": 20,
+   "failures": 0,
+   "seconds": 23.3
+  }
+ },
+ "tokenizer": {
+  "qwen": {
+   "prompts_llama.cpp": {
+    "ok": true,
+    "identical": 20,
+    "total": 20,
+    "tokens": 719
+   },
+   "prompts_hf": {
+    "ok": true,
+    "identical": 20,
+    "total": 20,
+    "tokens": 719
+   },
+   "wiki_llama.cpp": {
+    "ok": true,
+    "identical": 1,
+    "total": 1,
+    "tokens": 299078
+   },
+   "wiki_hf": {
+    "ok": true,
+    "identical": 1,
+    "total": 1,
+    "tokens": 299078
+   }
+  },
+  "llama": {
+   "prompts_llama.cpp": {
+    "ok": true,
+    "identical": 20,
+    "total": 20,
+    "tokens": 673
+   },
+   "prompts_hf": {
+    "ok": true,
+    "identical": 20,
+    "total": 20,
+    "tokens": 673
+   },
+   "wiki_llama.cpp": {
+    "ok": true,
+    "identical": 1,
+    "total": 1,
+    "tokens": 289077
+   },
+   "wiki_hf": {
+    "ok": true,
+    "identical": 1,
+    "total": 1,
+    "tokens": 289077
+   }
+  }
+ },
+ "logits": {
+  "qwen-f32": {
+   "llama_n1_kv_f16": {
+    "model": "/tmp/llm-assets/models/qwen2.5-0.5b-instruct-f32.gguf",
+    "ref_kind": "llama1",
+    "quant": "f32",
+    "tol": 0.2049722671508789,
+    "ok": true,
+    "worst_max_abs": 0.058681488037109375,
+    "mean_abs": 0.0006802353985169064,
+    "top1_agree": 718,
+    "n_pos": 719,
+    "max_kl": 1.7791963951055363e-05,
+    "engine_args": "--kv-type f16",
+    "kv": "f16",
+    "seconds": 20.6
+   },
+   "diag_llama_batched_kv_f16": {
+    "model": "/tmp/llm-assets/models/qwen2.5-0.5b-instruct-f32.gguf",
+    "ref_kind": "llama",
+    "quant": "f32",
+    "tol": 0.05,
+    "ok": true,
+    "worst_max_abs": 0.02347564697265625,
+    "mean_abs": 0.00036419747681654314,
+    "top1_agree": 719,
+    "n_pos": 719,
+    "max_kl": 1.704437938343763e-05,
+    "engine_args": "--kv-type f16",
+    "kv": "f16",
+    "seconds": 18.8
+   },
+   "diag_llama_n1_vs_batched": {
+    "ok": true,
+    "tol": null,
+    "worst_max_abs": 0.06832408905029297,
+    "mean_abs": 0.0006799430626998899,
+    "top1_agree": 718,
+    "n_pos": 719,
+    "max_kl": NaN,
+    "kv": "f16",
+    "ref_kind": "llama n=1 vs batched"
+   },
+   "hf_kv_f32": {
+    "model": "/tmp/llm-assets/models/qwen2.5-0.5b-instruct-f32.gguf",
+    "ref_kind": "hf",
+    "quant": "f32",
+    "tol": 0.35,
+    "ok": true,
+    "worst_max_abs": 0.0002994537353515625,
+    "mean_abs": 7.871131800549712e-06,
+    "top1_agree": 719,
+    "n_pos": 719,
+    "max_kl": 1.7767055908423318e-09,
+    "engine_args": "--kv-type f32",
+    "kv": "f32",
+    "seconds": 18.9
+   },
+   "diag_llama_n1_kv_f32": {
+    "model": "/tmp/llm-assets/models/qwen2.5-0.5b-instruct-f32.gguf",
+    "ref_kind": "llama1",
+    "quant": "f32",
+    "tol": 0.05,
+    "ok": false,
+    "worst_max_abs": 0.22080230712890625,
+    "mean_abs": 0.003712527411268368,
+    "top1_agree": 719,
+    "n_pos": 719,
+    "max_kl": 0.0008397159566894192,
+    "engine_args": "--kv-type f32",
+    "kv": "f32",
+    "seconds": 18.7
+   },
+   "diag_hf_kv_f16": {
+    "model": "/tmp/llm-assets/models/qwen2.5-0.5b-instruct-f32.gguf",
+    "ref_kind": "hf",
+    "quant": "f32",
+    "tol": 0.35,
+    "ok": true,
+    "worst_max_abs": 0.1619873046875,
+    "mean_abs": 0.00370640541060102,
+    "top1_agree": 718,
+    "n_pos": 719,
+    "max_kl": 0.0008388330535623758,
+    "engine_args": "--kv-type f16",
+    "kv": "f16",
+    "seconds": 18.3
+   }
+  },
+  "qwen-f16": {
+   "llama_n1_kv_f16": {
+    "model": "/tmp/llm-assets/models/qwen2.5-0.5b-instruct-f16.gguf",
+    "ref_kind": "llama1",
+    "quant": "f16",
+    "tol": 0.5113906860351562,
+    "ok": true,
+    "worst_max_abs": 0.20222759246826172,
+    "mean_abs": 0.00067485729415324,
+    "top1_agree": 719,
+    "n_pos": 719,
+    "max_kl": 2.1897403701432937e-05,
+    "engine_args": "--kv-type f16",
+    "kv": "f16",
+    "seconds": 19.3
+   },
+   "diag_llama_batched_kv_f16": {
+    "model": "/tmp/llm-assets/models/qwen2.5-0.5b-instruct-f16.gguf",
+    "ref_kind": "llama",
+    "quant": "f16",
+    "tol": 0.05,
+    "ok": true,
+    "worst_max_abs": 0.03389120101928711,
+    "mean_abs": 0.00037687709329909595,
+    "top1_agree": 718,
+    "n_pos": 719,
+    "max_kl": 1.9116426432319213e-05,
+    "engine_args": "--kv-type f16",
+    "kv": "f16",
+    "seconds": 16.7
+   },
+   "diag_llama_n1_vs_batched": {
+    "ok": true,
+    "tol": null,
+    "worst_max_abs": 0.17046356201171875,
+    "mean_abs": 0.0006800948070216685,
+    "top1_agree": 718,
+    "n_pos": 719,
+    "max_kl": NaN,
+    "kv": "f16",
+    "ref_kind": "llama n=1 vs batched"
+   },
+   "hf_kv_f32": {
+    "model": "/tmp/llm-assets/models/qwen2.5-0.5b-instruct-f16.gguf",
+    "ref_kind": "hf",
+    "quant": "f16",
+    "tol": 0.5,
+    "ok": true,
+    "worst_max_abs": 0.0002884864807128906,
+    "mean_abs": 7.86788542860174e-06,
+    "top1_agree": 719,
+    "n_pos": 719,
+    "max_kl": 2.241329273005855e-09,
+    "engine_args": "--kv-type f32",
+    "kv": "f32",
+    "seconds": 16.0
+   }
+  },
+  "qwen-q8_0": {
+   "llama_n1_kv_f16": {
+    "model": "/tmp/llm-assets/models/qwen2.5-0.5b-instruct-q8_0.gguf",
+    "ref_kind": "llama1",
+    "quant": "q8_0",
+    "tol": 1e-05,
+    "ok": true,
+    "worst_max_abs": 0.0,
+    "mean_abs": 0.0,
+    "top1_agree": 719,
+    "n_pos": 719,
+    "max_kl": 0.0,
+    "engine_args": "--kv-type f16",
+    "kv": "f16",
+    "seconds": 19.7
+   },
+   "diag_llama_batched_kv_f16": {
+    "model": "/tmp/llm-assets/models/qwen2.5-0.5b-instruct-q8_0.gguf",
+    "ref_kind": "llama",
+    "quant": "q8_0",
+    "tol": 1.5,
+    "ok": true,
+    "worst_max_abs": 0.945082426071167,
+    "mean_abs": 0.01523610126648443,
+    "top1_agree": 708,
+    "n_pos": 719,
+    "max_kl": 0.013451687688214083,
+    "engine_args": "--kv-type f16",
+    "kv": "f16",
+    "seconds": 14.7
+   },
+   "diag_llama_n1_vs_batched": {
+    "ok": true,
+    "tol": null,
+    "worst_max_abs": 0.945082426071167,
+    "mean_abs": 0.015236101266484428,
+    "top1_agree": 708,
+    "n_pos": 719,
+    "max_kl": NaN,
+    "kv": "f16",
+    "ref_kind": "llama n=1 vs batched"
+   }
+  },
+  "qwen-q4_0": {
+   "llama_n1_kv_f16": {
+    "model": "/tmp/llm-assets/models/qwen2.5-0.5b-instruct-q4_0.gguf",
+    "ref_kind": "llama1",
+    "quant": "q4_0",
+    "tol": 1e-05,
+    "ok": true,
+    "worst_max_abs": 0.0,
+    "mean_abs": 0.0,
+    "top1_agree": 719,
+    "n_pos": 719,
+    "max_kl": 0.0,
+    "engine_args": "--kv-type f16",
+    "kv": "f16",
+    "seconds": 17.9
+   },
+   "diag_llama_batched_kv_f16": {
+    "model": "/tmp/llm-assets/models/qwen2.5-0.5b-instruct-q4_0.gguf",
+    "ref_kind": "llama",
+    "quant": "q4_0",
+    "tol": 1.5,
+    "ok": true,
+    "worst_max_abs": 1.047818899154663,
+    "mean_abs": 0.013525505283200045,
+    "top1_agree": 715,
+    "n_pos": 719,
+    "max_kl": 0.017904479266279704,
+    "engine_args": "--kv-type f16",
+    "kv": "f16",
+    "seconds": 16.0
+   },
+   "diag_llama_n1_vs_batched": {
+    "ok": true,
+    "tol": null,
+    "worst_max_abs": 1.047818899154663,
+    "mean_abs": 0.013525505283200045,
+    "top1_agree": 715,
+    "n_pos": 719,
+    "max_kl": NaN,
+    "kv": "f16",
+    "ref_kind": "llama n=1 vs batched"
+   }
+  },
+  "llama-f32": {
+   "llama_n1_kv_f16": {
+    "model": "/tmp/llm-assets/models/llama-3.2-1b-instruct-f32.gguf",
+    "ref_kind": "llama1",
+    "quant": "f32",
+    "tol": 0.05,
+    "ok": true,
+    "worst_max_abs": 0.012409210205078125,
+    "mean_abs": 0.00042680352802570276,
+    "top1_agree": 673,
+    "n_pos": 673,
+    "max_kl": 1.0123839289720728e-06,
+    "engine_args": "--kv-type f16",
+    "kv": "f16",
+    "seconds": 26.7
+   },
+   "diag_llama_batched_kv_f16": {
+    "model": "/tmp/llm-assets/models/llama-3.2-1b-instruct-f32.gguf",
+    "ref_kind": "llama",
+    "quant": "f32",
+    "tol": 0.05,
+    "ok": true,
+    "worst_max_abs": 0.008810043334960938,
+    "mean_abs": 0.0002470438628692396,
+    "top1_agree": 673,
+    "n_pos": 673,
+    "max_kl": 1.0187284970461476e-06,
+    "engine_args": "--kv-type f16",
+    "kv": "f16",
+    "seconds": 25.7
+   },
+   "diag_llama_n1_vs_batched": {
+    "ok": true,
+    "tol": null,
+    "worst_max_abs": 0.012568235397338867,
+    "mean_abs": 0.0004273173068553766,
+    "top1_agree": 673,
+    "n_pos": 673,
+    "max_kl": NaN,
+    "kv": "f16",
+    "ref_kind": "llama n=1 vs batched"
+   },
+   "hf_kv_f32": {
+    "model": "/tmp/llm-assets/models/llama-3.2-1b-instruct-f32.gguf",
+    "ref_kind": "hf",
+    "quant": "f32",
+    "tol": 0.05,
+    "ok": true,
+    "worst_max_abs": 8.678436279296875e-05,
+    "mean_abs": 3.0040123169559823e-06,
+    "top1_agree": 673,
+    "n_pos": 673,
+    "max_kl": 2.818637601497419e-10,
+    "engine_args": "--kv-type f32",
+    "kv": "f32",
+    "seconds": 26.7
+   },
+   "diag_llama_n1_kv_f32": {
+    "model": "/tmp/llm-assets/models/llama-3.2-1b-instruct-f32.gguf",
+    "ref_kind": "llama1",
+    "quant": "f32",
+    "tol": 0.05,
+    "ok": true,
+    "worst_max_abs": 0.02146148681640625,
+    "mean_abs": 0.0008435315914946936,
+    "top1_agree": 673,
+    "n_pos": 673,
+    "max_kl": 1.5761241368797393e-05,
+    "engine_args": "--kv-type f32",
+    "kv": "f32",
+    "seconds": 26.2
+   },
+   "diag_hf_kv_f16": {
+    "model": "/tmp/llm-assets/models/llama-3.2-1b-instruct-f32.gguf",
+    "ref_kind": "hf",
+    "quant": "f32",
+    "tol": 0.05,
+    "ok": true,
+    "worst_max_abs": 0.02381730079650879,
+    "mean_abs": 0.00083222156174859,
+    "top1_agree": 673,
+    "n_pos": 673,
+    "max_kl": 1.3768538123880228e-05,
+    "engine_args": "--kv-type f16",
+    "kv": "f16",
+    "seconds": 25.5
+   }
+  },
+  "llama-f16": {
+   "llama_n1_kv_f16": {
+    "model": "/tmp/llm-assets/models/llama-3.2-1b-instruct-f16.gguf",
+    "ref_kind": "llama1",
+    "quant": "f16",
+    "tol": 0.05,
+    "ok": true,
+    "worst_max_abs": 0.010443925857543945,
+    "mean_abs": 0.0004219145872554232,
+    "top1_agree": 673,
+    "n_pos": 673,
+    "max_kl": 1.3401599366527924e-06,
+    "engine_args": "--kv-type f16",
+    "kv": "f16",
+    "seconds": 20.1
+   },
+   "diag_llama_batched_kv_f16": {
+    "model": "/tmp/llm-assets/models/llama-3.2-1b-instruct-f16.gguf",
+    "ref_kind": "llama",
+    "quant": "f16",
+    "tol": 0.05,
+    "ok": true,
+    "worst_max_abs": 0.01085519790649414,
+    "mean_abs": 0.0002441486623510816,
+    "top1_agree": 673,
+    "n_pos": 673,
+    "max_kl": 3.0266336169195736e-06,
+    "engine_args": "--kv-type f16",
+    "kv": "f16",
+    "seconds": 18.6
+   },
+   "diag_llama_n1_vs_batched": {
+    "ok": true,
+    "tol": null,
+    "worst_max_abs": 0.011063098907470703,
+    "mean_abs": 0.0004214503820005958,
+    "top1_agree": 673,
+    "n_pos": 673,
+    "max_kl": NaN,
+    "kv": "f16",
+    "ref_kind": "llama n=1 vs batched"
+   },
+   "hf_kv_f32": {
+    "model": "/tmp/llm-assets/models/llama-3.2-1b-instruct-f16.gguf",
+    "ref_kind": "hf",
+    "quant": "f16",
+    "tol": 0.05,
+    "ok": true,
+    "worst_max_abs": 9.202957153320312e-05,
+    "mean_abs": 3.0941185837525294e-06,
+    "top1_agree": 673,
+    "n_pos": 673,
+    "max_kl": 1.2004942843773123e-10,
+    "engine_args": "--kv-type f32",
+    "kv": "f32",
+    "seconds": 19.1
+   }
+  },
+  "llama-q8_0": {
+   "llama_n1_kv_f16": {
+    "model": "/tmp/llm-assets/models/llama-3.2-1b-instruct-q8_0.gguf",
+    "ref_kind": "llama1",
+    "quant": "q8_0",
+    "tol": 1e-05,
+    "ok": true,
+    "worst_max_abs": 0.0,
+    "mean_abs": 0.0,
+    "top1_agree": 673,
+    "n_pos": 673,
+    "max_kl": 0.0,
+    "engine_args": "--kv-type f16",
+    "kv": "f16",
+    "seconds": 18.6
+   },
+   "diag_llama_batched_kv_f16": {
+    "model": "/tmp/llm-assets/models/llama-3.2-1b-instruct-q8_0.gguf",
+    "ref_kind": "llama",
+    "quant": "q8_0",
+    "tol": 1.0,
+    "ok": true,
+    "worst_max_abs": 0.4399855136871338,
+    "mean_abs": 0.010209879415924404,
+    "top1_agree": 665,
+    "n_pos": 673,
+    "max_kl": 0.009157452577766685,
+    "engine_args": "--kv-type f16",
+    "kv": "f16",
+    "seconds": 16.3
+   },
+   "diag_llama_n1_vs_batched": {
+    "ok": true,
+    "tol": null,
+    "worst_max_abs": 0.4399855136871338,
+    "mean_abs": 0.010209879415924404,
+    "top1_agree": 665,
+    "n_pos": 673,
+    "max_kl": NaN,
+    "kv": "f16",
+    "ref_kind": "llama n=1 vs batched"
+   }
+  },
+  "llama-q4_0": {
+   "llama_n1_kv_f16": {
+    "model": "/tmp/llm-assets/models/llama-3.2-1b-instruct-q4_0.gguf",
+    "ref_kind": "llama1",
+    "quant": "q4_0",
+    "tol": 1e-05,
+    "ok": true,
+    "worst_max_abs": 0.0,
+    "mean_abs": 0.0,
+    "top1_agree": 673,
+    "n_pos": 673,
+    "max_kl": 0.0,
+    "engine_args": "--kv-type f16",
+    "kv": "f16",
+    "seconds": 16.2
+   },
+   "diag_llama_batched_kv_f16": {
+    "model": "/tmp/llm-assets/models/llama-3.2-1b-instruct-q4_0.gguf",
+    "ref_kind": "llama",
+    "quant": "q4_0",
+    "tol": 1.0,
+    "ok": true,
+    "worst_max_abs": 0.5569979548454285,
+    "mean_abs": 0.010496274099901854,
+    "top1_agree": 667,
+    "n_pos": 673,
+    "max_kl": 0.01929496784289062,
+    "engine_args": "--kv-type f16",
+    "kv": "f16",
+    "seconds": 14.9
+   },
+   "diag_llama_n1_vs_batched": {
+    "ok": true,
+    "tol": null,
+    "worst_max_abs": 0.5569979548454285,
+    "mean_abs": 0.010496274099901854,
+    "top1_agree": 667,
+    "n_pos": 673,
+    "max_kl": NaN,
+    "kv": "f16",
+    "ref_kind": "llama n=1 vs batched"
+   }
+  }
+ }
+}
