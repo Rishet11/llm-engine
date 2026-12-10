@@ -35,6 +35,23 @@ SIMD target is AVX2 (not NEON); Metal is not part of the project.
     tg starts from an empty cache; warm-up per test).
   * `perplexity`: exact llama-perplexity algorithm written below (BOS handling, 4-sequence batching, scoring).
 
+* **v2.1** - facts verified on this machine (llama.cpp v1.1.1):
+  * `results/ref/gen_<model>.jsonl` are the golden greedy references for all 8 GGUFs (flash-attn off, f16 KV, one token at a
+    time). llama.cpp's own output is **bit-identical at 1, 2 and 8 threads** (tokens and logit gaps), so thread count is not a
+    source of reference noise. `scripts/compare_tokens.py --engine build/llm --model M.gguf` uses them automatically.
+  * llama.cpp's tokenization equals the HF `tokenizers` result on all 20 prompts and on all of `wiki.test.raw`
+    (Qwen: 299,078 tokens, Llama-3.2 with BOS: 289,077 tokens), so either is a valid tokenizer reference.
+  * llama.cpp's default `flash_attn = auto` resolves to **enabled** on this CPU build ("Flash Attention enabled"). The bench
+    reference therefore reports fa=1 (stock default) and fa=0.
+  * With `GGML_CPU_REPACK=ON` (default) **all** Q4_0 tensors, including `token_embd.weight` used as the tied LM head, are
+    repacked to q4_0 8x8 on AVX2 (169 tensors for Qwen). Q8_0/F16/F32 tensors are not repacked.
+  * Qwen GGUF carries `tokenizer.ggml.normalizer.nfc=true` (ignored for BPE by llama.cpp v1.1.1); Llama GGUF has
+    `tokenizer.ggml.clean_spaces=true` (detokenization only). Both vocabularies contain `</s>` (id 128247 in Qwen's padded vocab)
+    which llama.cpp force-types as CONTROL ("control-looking token" warning); none of the prompts contain `</s>`.
+  * Shared machine: benchmarks need all 8 vCPUs; OpenMP-style spin barriers collapse (10-50x slowdowns) when two 8-thread
+    processes overlap. While `/tmp/llm-assets/BENCH_RUNNING` exists the harness is measuring; please do not start CPU-heavy
+    work (parallel builds, test suites, 8-thread runs) until it disappears, or run it under `nice -n 19` with at most 2 threads.
+
 * **v1** - initial contract.
 
 ## 1. Conventions
