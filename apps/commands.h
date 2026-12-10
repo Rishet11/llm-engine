@@ -1,0 +1,4 @@
+// Entry points of the CLI sub-commands (each returns the process exit code).
+#pragma once
+
+int cmd_tokenize(int argc, char** argv);

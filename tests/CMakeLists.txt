@@ -9,3 +9,4 @@ function(llm_add_test name)
 endfunction()
 
 llm_add_test(test_gguf)
+llm_add_test(test_tokenizer)

@@ -31,6 +31,8 @@ endif()
 
 set(LLM_SOURCES
   src/gguf.cpp
+  src/unicode.cpp
+  src/tokenizer.cpp
 )
 
 add_library(llmcore STATIC ${LLM_SOURCES})
@@ -44,6 +46,11 @@ if(LLM_SANITIZE)
   target_compile_options(llmcore PUBLIC -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined)
   target_link_options(llmcore PUBLIC -fsanitize=address,undefined)
 endif()
+
+add_executable(llm apps/llm.cpp apps/cmd_tokenize.cpp)
+target_link_libraries(llm PRIVATE llmcore)
+target_include_directories(llm PRIVATE apps)
+target_compile_options(llm PRIVATE ${LLM_WARN_FLAGS} ${LLM_OPT_FLAGS})
 
 if(LLM_BUILD_TESTS)
   enable_testing()
