@@ -234,7 +234,13 @@ static void write_meta(const args_t & a, const session & s, uint32_t n_ctx, uint
     if (a.meta.empty()) return;
     std::string lines = "[";
     bool first = true;
+    int n_repacked = 0;
+    std::string fa_resolved = "n/a (pinned off)";
     for (auto & l : g_log_lines) {
+        if (l.find("repack: repack tensor") != std::string::npos) { n_repacked++; continue; }
+        if (l.find("Flash Attention enabled") != std::string::npos) fa_resolved = "enabled";
+        if (l.find("Flash Attention not supported") != std::string::npos) fa_resolved = "disabled (unsupported)";
+        if (a.fa == "off") fa_resolved = "disabled (pinned)";
         if (l.find("flash") != std::string::npos || l.find("Flash") != std::string::npos || l.find("n_ctx") != std::string::npos ||
             l.find("n_batch") != std::string::npos || l.find("n_ubatch") != std::string::npos || l.find("type_k") != std::string::npos ||
             l.find("repack") != std::string::npos || l.find("REPACK") != std::string::npos || l.find("CPU_REPACK") != std::string::npos ||
@@ -251,7 +257,8 @@ static void write_meta(const args_t & a, const session & s, uint32_t n_ctx, uint
       << "\"cmd\":" << json_str(a.cmd) << ",\"model\":" << json_str(a.model) << ",\"threads\":" << a.threads
       << ",\"flash_attn_requested\":" << json_str(a.fa) << ",\"type_k\":\"f16\",\"type_v\":\"f16\",\"n_gpu_layers\":0"
       << ",\"n_ctx\":" << n_ctx << ",\"n_batch\":" << n_batch << ",\"n_ubatch\":" << n_batch
-      << ",\"weight_repack\":" << (a.no_repack ? "false" : "true")
+      << ",\"weight_repack\":" << (a.no_repack ? "false" : "true") << ",\"n_repacked_tensors\":" << n_repacked
+      << ",\"flash_attn_resolved\":" << json_str(fa_resolved)
       << ",\"n_vocab\":" << s.n_vocab << ",\"add_bos\":" << (s.add_bos ? "true" : "false")
       << ",\"bos\":" << llama_vocab_bos(s.vocab)
       << ",\"system_info\":" << json_str(llama_print_system_info())
