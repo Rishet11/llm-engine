@@ -1,0 +1,50 @@
+# 2026-12-10T11:10:31Z AMD EPYC 7003 (Milan), 8 vCPU; THP: always [madvise] never
+# loadavg at start: 4.81 4.30 4.02; passes: 4 (best per cell is kept in stream.csv)
+# pass 1
+STREAM-style bandwidth: 3 arrays x 512 MiB (1.50 GiB total), 25 iterations (+1 warm-up), best/mean GB/s (1e9 B/s)
+threads |       copy      scale        add      triad |   read-sum   read-dyn
+      1 |      18.20      20.02      21.57      24.26 |      17.63      17.80   (read-dyn mean 17.37, min 16.74)
+      2 |      34.47      37.71      41.06      45.80 |      34.12      31.63   (read-dyn mean 28.96, min 23.46)
+      3 |      48.37      52.88      58.24      63.72 |      47.59      39.64   (read-dyn mean 36.49, min 27.38)
+      4 |      56.89      62.49      71.95      76.92 |      58.74      53.00   (read-dyn mean 44.31, min 31.26)
+      5 |      60.32      62.89      70.69      73.05 |      65.84      56.19   (read-dyn mean 51.33, min 37.35)
+      6 |      67.98      67.64      84.97      86.88 |      69.19      64.03   (read-dyn mean 53.68, min 40.15)
+      7 |      74.78      74.54      88.37      89.27 |      75.38      59.37   (read-dyn mean 54.73, min 52.08)
+      8 |      77.52      78.42      92.26      92.98 |      80.62      62.55   (read-dyn mean 57.85, min 55.95)
+checksum sink=4.357484e+39 a[0]=3.787675e+30 b[0]=7.575350e+29 c[0]=1.010047e+30
+# pass 2
+STREAM-style bandwidth: 3 arrays x 512 MiB (1.50 GiB total), 25 iterations (+1 warm-up), best/mean GB/s (1e9 B/s)
+threads |       copy      scale        add      triad |   read-sum   read-dyn
+      1 |      18.03      19.89      21.44      24.01 |      17.62      17.64   (read-dyn mean 17.28, min 16.62)
+      2 |      33.61      35.98      39.68      43.55 |      30.85      32.69   (read-dyn mean 29.47, min 26.16)
+      3 |      44.52      44.91      49.12      50.81 |      43.36      42.67   (read-dyn mean 36.84, min 32.88)
+      4 |      56.53      61.27      70.77      73.34 |      56.66      47.45   (read-dyn mean 43.20, min 39.29)
+      5 |      63.18      66.12      78.76      79.57 |      63.71      51.61   (read-dyn mean 48.16, min 42.55)
+      6 |      68.86      70.38      81.05      84.72 |      73.15      62.20   (read-dyn mean 52.60, min 45.00)
+      7 |      64.97      68.22      73.51      73.12 |      76.93      65.39   (read-dyn mean 58.11, min 48.77)
+      8 |      78.48      78.61      92.99      94.51 |      80.10      63.24   (read-dyn mean 57.00, min 47.82)
+checksum sink=4.357484e+39 a[0]=3.787675e+30 b[0]=7.575350e+29 c[0]=1.010047e+30
+# pass 3
+STREAM-style bandwidth: 3 arrays x 512 MiB (1.50 GiB total), 25 iterations (+1 warm-up), best/mean GB/s (1e9 B/s)
+threads |       copy      scale        add      triad |   read-sum   read-dyn
+      1 |      18.21      20.14      21.63      24.28 |      17.75      17.96   (read-dyn mean 16.93, min 13.99)
+      2 |      33.40      35.74      39.80      43.06 |      30.27      32.71   (read-dyn mean 30.19, min 27.39)
+      3 |      47.88      50.06      56.79      60.60 |      45.33      40.40   (read-dyn mean 37.98, min 34.45)
+      4 |      57.99      61.40      70.73      74.22 |      57.18      48.44   (read-dyn mean 45.45, min 42.88)
+      5 |      62.96      66.84      79.87      81.78 |      67.44      54.93   (read-dyn mean 47.77, min 43.76)
+      6 |      68.69      70.80      86.96      88.71 |      71.11      55.06   (read-dyn mean 50.83, min 47.92)
+      7 |      75.83      75.78      93.18      94.37 |      73.06      55.33   (read-dyn mean 50.77, min 30.29)
+      8 |      79.75      81.60      97.18      98.64 |      79.07      61.23   (read-dyn mean 53.14, min 47.02)
+checksum sink=4.357484e+39 a[0]=3.787675e+30 b[0]=7.575350e+29 c[0]=1.010047e+30
+# pass 4
+STREAM-style bandwidth: 3 arrays x 512 MiB (1.50 GiB total), 25 iterations (+1 warm-up), best/mean GB/s (1e9 B/s)
+threads |       copy      scale        add      triad |   read-sum   read-dyn
+      1 |      17.89      19.98      21.59      24.21 |      17.32      17.27   (read-dyn mean 16.05, min 8.93)
+      2 |      33.28      35.66      39.56      43.24 |      30.66      32.76   (read-dyn mean 30.03, min 27.49)
+      3 |      45.57      47.23      55.67      59.76 |      44.52      42.23   (read-dyn mean 39.55, min 37.09)
+      4 |      54.94      59.10      68.41      72.51 |      56.21      51.06   (read-dyn mean 48.04, min 42.63)
+      5 |      58.05      61.56      68.61      74.25 |      64.16      54.03   (read-dyn mean 50.87, min 49.05)
+      6 |      65.40      65.03      76.97      80.22 |      68.89      57.00   (read-dyn mean 54.60, min 51.22)
+      7 |      68.57      67.73      80.36      80.99 |      73.56      60.49   (read-dyn mean 57.69, min 55.34)
+      8 |      71.80      73.83      86.20      86.69 |      80.50      60.65   (read-dyn mean 57.43, min 54.98)
+checksum sink=4.357484e+39 a[0]=3.787675e+30 b[0]=7.575350e+29 c[0]=1.010047e+30
