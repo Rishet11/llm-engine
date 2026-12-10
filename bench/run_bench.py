@@ -167,23 +167,29 @@ def cmd_run(a):
     fas = a.fa.split(",")
     configs = [(f, q, t) for f in a.models.split(",") for q in a.quants.split(",")
                for t in [int(x) for x in a.threads.split(",")]]
-    # per round: llama.cpp (first fa) -> ours -> llama.cpp (remaining fa) : engines are interleaved, the engine runs once
-    # per round (it has a single attention path), recorded with fa="n/a"
-    order = []
-    for rnd in range(a.rounds):
-        for i, fa in enumerate(fas):
-            if "llama" in engines:
-                order.append(("llama", fa, rnd))
-            if i == 0 and "ours" in engines:
-                order.append(("ours", "n/a", rnd))
-    total = len(configs) * len(order)
+    # per round: llama.cpp (first fa) -> ours -> llama.cpp (remaining fa): the engines are interleaved; the engine runs once per
+    # round (single attention path, recorded with fa="n/a"). Only thread counts in --fa-full-threads get every fa value; the
+    # others use the first one (stock default = flash attention enabled), to bound the runtime of the 1- and 2-thread runs.
+    full_threads = {int(x) for x in a.fa_full_threads.split(",") if x}
+
+    def order_for(t):
+        order = []
+        for rnd in range(a.rounds):
+            for i, fa in enumerate(fas if t in full_threads else fas[:1]):
+                if "llama" in engines:
+                    order.append(("llama", fa, rnd))
+                if i == 0 and "ours" in engines:
+                    order.append(("ours", "n/a", rnd))
+        return order
+
+    total = sum(len(order_for(t)) for (_, _, t) in configs)
     k = 0
     for (fam, q, t) in configs:
         path = model_path(fam, q)
         if not os.path.exists(path):
             print(f"missing {path}", file=sys.stderr)
             continue
-        for (eng, fa, rnd) in order:
+        for (eng, fa, rnd) in order_for(t):
             k += 1
             key = (eng, fam, q, t, fa, rnd)
             if key in done:
@@ -354,7 +360,8 @@ def main():
     r.add_argument("--models", default="qwen,llama")
     r.add_argument("--quants", default="f16,q8_0,q4_0")
     r.add_argument("--threads", default="1,2,4,8")
-    r.add_argument("--fa", default="0,1", help="llama-bench -fa values (the engine ignores it)")
+    r.add_argument("--fa", default="1,0", help="llama-bench -fa values, stock default (auto -> enabled on CPU) first")
+    r.add_argument("--fa-full-threads", default="4,8", help="thread counts that run every --fa value (others: first only)")
     r.add_argument("--engines", default="llama,ours")
     r.add_argument("--rounds", type=int, default=1)
     r.add_argument("--reps", type=int, default=5)
