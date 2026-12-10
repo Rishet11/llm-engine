@@ -1,0 +1,9 @@
+build/
+build-*/
+cmake-build-*/
+*.gguf
+*.npy
+*.o
+*.a
+.cache/
+compile_commands.json
