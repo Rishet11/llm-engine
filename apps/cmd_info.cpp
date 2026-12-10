@@ -5,8 +5,8 @@
 #include "common.h"
 
 int cmd_info(int argc, char** argv) {
-    cli::Args a(argc, argv, 2, {});
-    auto model = llm::Model::load(cli::require_model(a));
+    cli::Args a(argc, argv, 2, {"no-repack"});
+    auto model = cli::load_model(a);
     const llm::ModelConfig& c = model->cfg();
     std::printf("name:            %s\n", c.name.c_str());
     std::printf("architecture:    %s (rope %s)\n", c.arch_name.c_str(), c.rope_neox ? "neox" : "normal");

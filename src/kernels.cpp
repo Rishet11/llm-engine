@@ -338,7 +338,10 @@ inline void run_tile_q(const MatView& w, const uint8_t* act, size_t astride, int
 
 template <bool Q4, int T>
 inline void rows_q(const MatView& w, const uint8_t* act, size_t astride, int t0, float* out, int64_t ldo, int64_t r0, int64_t r1, int nb) {
-    constexpr int R = (T == 1) ? 4 : 2;
+    // Decode (T == 1) walks the rows one at a time: it streams the weight matrix strictly
+    // sequentially, which the hardware prefetchers handle far better than several interleaved
+    // row streams (measured ~1.5x faster for Q8_0 on one core than a 4-row tile).
+    constexpr int R = (T == 1) ? 1 : 2;
     int64_t r = r0;
     for (; r + R <= r1; r += R) run_tile_q<Q4, R, T>(w, act, astride, t0, out, ldo, r, nb);
     for (; r < r1; ++r) run_tile_q<Q4, 1, T>(w, act, astride, t0, out, ldo, r, nb);

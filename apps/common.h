@@ -26,6 +26,14 @@ inline std::string require_model(const Args& a) {
     return m;
 }
 
+// Loads the model named by --model; --no-repack keeps Q4_0 matrices in their GGUF layout (slower,
+// different float accumulation order).
+inline std::unique_ptr<llm::Model> load_model(const Args& a) {
+    llm::Model::LoadOptions o;
+    o.repack_q4_0 = !a.flag("no-repack");
+    return llm::Model::load(require_model(a), o);
+}
+
 inline llm::KVType parse_kv_type(const std::string& s, llm::KVType def) {
     if (s.empty()) return def;
     if (s == "f16") return llm::KVType::F16;

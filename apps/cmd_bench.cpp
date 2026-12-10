@@ -55,7 +55,7 @@ void print_profile(const char* title, const llm::ProfileStats& p) {
 }  // namespace
 
 int cmd_bench(int argc, char** argv) {
-    cli::Args a(argc, argv, 2, {"json", "profile"});
+    cli::Args a(argc, argv, 2, {"json", "profile", "no-repack"});
     const std::string path = cli::require_model(a);
     const int n_prompt = static_cast<int>(a.integer({"p", "n-prompt"}, 512));
     const int n_gen = static_cast<int>(a.integer({"n", "n-gen"}, 128));
@@ -65,7 +65,7 @@ int cmd_bench(int argc, char** argv) {
     const llm::KVType kv = cli::parse_kv_type(a.str("kv-type"), llm::KVType::F16);
     const bool profile = a.flag("profile");
 
-    auto model = llm::Model::load(path, true);
+    auto model = cli::load_model(a);
     const std::string base = path.substr(path.find_last_of('/') == std::string::npos ? 0 : path.find_last_of('/') + 1);
 
     Stats pp, tg;

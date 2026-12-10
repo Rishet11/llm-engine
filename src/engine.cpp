@@ -252,7 +252,9 @@ struct Context::Impl {
             mv[j] = view(*jobs[j].w);
             av[j] = act_view(act, mv[j].type);
         }
-        const size_t target_bytes = act.n == 1 ? (48u << 10) : (160u << 10);
+        // Decode streams every weight once per token, so long contiguous chunks (good for the
+        // prefetchers) win; prefill prefers chunks that stay in the L2 cache.
+        const size_t target_bytes = act.n == 1 ? (256u << 10) : (160u << 10);
         int align[4];
         for (int j = 0; j < nj; ++j) {
             align[j] = mv[j].x8 ? 8 : 4;  // chunk boundaries must keep 8-row groups intact for x8 weights

@@ -22,8 +22,8 @@ double nll_of(const float* logits, int n_vocab, int tok) {
 }  // namespace
 
 int cmd_perplexity(int argc, char** argv) {
-    cli::Args a(argc, argv, 2, {"json", "quiet"});
-    const std::string path = cli::require_model(a);
+    cli::Args a(argc, argv, 2, {"json", "quiet", "no-repack"});
+    cli::require_model(a);
     const std::string file = a.str({"f", "file"});
     if (file.empty()) throw cli::UsageError("-f FILE is required");
     const int n_ctx = static_cast<int>(a.integer({"c", "ctx-size"}, 512));
@@ -33,7 +33,7 @@ int cmd_perplexity(int argc, char** argv) {
     const llm::KVType kv = cli::parse_kv_type(a.str("kv-type"), llm::KVType::F16);
     const bool quiet = a.flag("quiet") || a.flag("json");
 
-    auto model = llm::Model::load(path, true);
+    auto model = cli::load_model(a);
     const llm::Tokenizer& tok = model->tokenizer();
     const bool add_bos = tok.add_bos();
     const std::string text = cli::read_file(file);

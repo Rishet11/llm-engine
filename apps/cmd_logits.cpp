@@ -5,8 +5,8 @@
 #include "npy.h"
 
 int cmd_logits(int argc, char** argv) {
-    cli::Args a(argc, argv, 2, {"no-bos", "no-parse-special"});
-    auto model = llm::Model::load(cli::require_model(a));
+    cli::Args a(argc, argv, 2, {"no-bos", "no-parse-special", "no-repack"});
+    auto model = cli::load_model(a);
     const auto prompts = cli::read_prompts(a.str("prompts"));
     const long long idx = a.integer({"idx"}, 0);
     if (idx < 0 || static_cast<size_t>(idx) >= prompts.size()) throw cli::UsageError("--idx out of range");

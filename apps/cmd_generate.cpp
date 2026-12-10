@@ -121,8 +121,8 @@ int generate_text(const cli::Args& a, const llm::Model& model, const std::string
 }  // namespace
 
 int cmd_generate(int argc, char** argv) {
-    cli::Args a(argc, argv, 2, {"json", "chat", "no-bos", "no-parse-special"});
-    auto model = llm::Model::load(cli::require_model(a));
+    cli::Args a(argc, argv, 2, {"json", "chat", "no-bos", "no-parse-special", "no-repack"});
+    auto model = cli::load_model(a);
     if (a.has("prompts")) return generate_prompts(a, *model, a.str("prompts"));
     if (a.has("prompt") || a.has("p")) return generate_text(a, *model, a.str({"prompt", "p"}));
     throw cli::UsageError("one of --prompts FILE or --prompt TEXT is required");
