@@ -10,7 +10,7 @@ and writes results/bench.csv, results/bench.md, results/bench_*.png (plot_bench.
 (tag other than 'main' => results/bench_<tag>.* , e.g. --tag ref for the llama.cpp-only reference sweep).
 
 Noise control (this is a shared KVM guest): before every invocation the script waits for the machine to be idle (CPU use of
-foreign processes below --idle-thresh, measured from /proc/stat; waits at most 4 min, the VM is never fully idle); during the invocation it records VM steal time and the CPU
+foreign processes below --idle-thresh, measured from /proc/stat; waits at most 90 s, the VM is never fully idle); during the invocation it records VM steal time and the CPU
 share consumed by foreign processes (/proc/stat total busy minus the child's own rusage). Invocations with foreign load or
 steal above --noise-thresh are flagged `noisy` and re-run (up to --retries); persistently noisy ones are kept but marked.
 
@@ -78,7 +78,7 @@ def foreign_load(duration=2.0):
     return (b1 - b0) / dt, (s1 - s0) / dt           # busy fraction of all CPUs, steal fraction
 
 
-def wait_idle(thresh, timeout=240):
+def wait_idle(thresh, timeout=90):
     t0 = time.time()
     quiet = 0
     last = None
@@ -96,26 +96,57 @@ def wait_idle(thresh, timeout=240):
     return False, last
 
 
+def proc_cpu_seconds(pid):
+    """utime+stime of a process (all its threads) in seconds, or None if it is gone."""
+    try:
+        f = open(f"/proc/{pid}/stat").read()
+        rest = f[f.rindex(")") + 2:].split()
+        return (int(rest[11]) + int(rest[12])) / CLK
+    except (OSError, ValueError, IndexError):
+        return None
+
+
 def timed(cmd):
-    """Run cmd; return (stdout, stderr, rc, noise dict)."""
-    import resource
-    r0 = resource.getrusage(resource.RUSAGE_CHILDREN)
+    """Run cmd; sample the machine once per second while it runs.
+
+    Returns (stdout, stderr, rc, noise). `noise`: wall_s, foreign_cpu (mean fraction of the whole VM used by processes other
+    than the benchmark, from /proc/stat busy time minus the child's own CPU time), foreign_p90 / foreign_max (over 1 s
+    intervals), steal (hypervisor steal fraction), child_cpu_s, loadavg1.
+    """
+    import threading
+    ncpu = os.cpu_count()
     b0, t0, s0 = read_stat()
     w0 = time.time()
-    p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    res = {}
+    th = threading.Thread(target=lambda: res.update(zip(("out", "err"), p.communicate())))
+    th.start()
+    intervals = []
+    pb, pt, ps = b0, t0, s0
+    pc, pw = proc_cpu_seconds(p.pid), w0
+    last_child = pc or 0.0
+    while th.is_alive():
+        th.join(1.0)
+        b1, t1, s1 = read_stat()
+        c1, w1 = proc_cpu_seconds(p.pid), time.time()
+        if c1 is None or pc is None:
+            break
+        cap = max(1e-6, (w1 - pw) * ncpu)
+        intervals.append(max(0.0, (b1 - pb) / CLK - (c1 - pc)) / cap)
+        pb, pt, ps, pc, pw = b1, t1, s1, c1, w1
+        last_child = c1
+    th.join()
     w1 = time.time()
     b1, t1, s1 = read_stat()
-    r1 = resource.getrusage(resource.RUSAGE_CHILDREN)
-    child = (r1.ru_utime - r0.ru_utime) + (r1.ru_stime - r0.ru_stime)
-    dt = max(1, t1 - t0) / CLK                      # elapsed machine time in "all-CPU seconds / ncpu"
-    ncpu = os.cpu_count()
-    cap = dt * ncpu                                 # CPU-seconds available
-    busy = (b1 - b0) / CLK
-    foreign = max(0.0, busy - child) / cap          # fraction of the whole machine used by other processes
-    steal = (s1 - s0) / CLK / cap
-    return p.stdout, p.stderr, p.returncode, dict(wall_s=w1 - w0, foreign_cpu=round(foreign, 4), steal=round(steal, 4),
-                                                  child_cpu_s=round(child, 2),
-                                                  loadavg1=float(open("/proc/loadavg").read().split()[0]))
+    cap_total = max(1e-6, (w1 - w0) * ncpu)
+    child = last_child
+    foreign = max(0.0, (b1 - b0) / CLK - child) / cap_total
+    steal = (s1 - s0) / CLK / cap_total
+    iv = sorted(intervals) or [foreign]
+    return res.get("out", ""), res.get("err", ""), p.returncode, dict(
+        wall_s=round(w1 - w0, 1), foreign_cpu=round(foreign, 4), foreign_p90=round(iv[int(0.9 * (len(iv) - 1))], 4),
+        foreign_max=round(iv[-1], 4), steal=round(steal, 4), child_cpu_s=round(child, 1),
+        loadavg1=float(open("/proc/loadavg").read().split()[0]))
 
 
 # ----------------------------------------------------------------------------------------------------- running
@@ -171,8 +202,12 @@ def cmd_run(a):
     if "ours" in engines and not os.access(llm, os.X_OK):
         print(f"engine binary {llm} not found; running llama.cpp only", file=sys.stderr)
         engines = [e for e in engines if e != "ours"]
-    done = {(r["engine"], r["family"], r["quant"], r["threads"], r["fa"], r["round"]) for r in load_raw(a.tag)
-            if not r.get("noisy") or r.get("final")}
+    prev = {}
+    for r in load_raw(a.tag):
+        k0 = (r["engine"], r["family"], r["quant"], r["threads"], r["fa"], r["round"])
+        prev.setdefault(k0, []).append(r)
+    # finished = one clean attempt, or all attempts used up (the least-disturbed attempt is chosen at report time)
+    done = {k0 for k0, rs in prev.items() if any(not x["noisy"] for x in rs) or len(rs) >= a.retries + 1}
     fas = a.fa.split(",")
     configs = [(f, q, t) for t in [int(x) for x in a.threads.split(",")] for f in a.models.split(",")
                for q in a.quants.split(",")]          # thread count outermost: list the important ones (8, 4) first
@@ -210,7 +245,7 @@ def cmd_run(a):
                 print(f"[{k}/{total}] skip (done) {key}")
                 continue
             thr = a.idle_thresh if a.idle_thresh is not None else 0.15 + 0.04 * max(0, (os.cpu_count() or 8) - t)
-            for attempt in range(a.retries + 1):
+            for attempt in range(len(prev.get(key, [])), a.retries + 1):
                 ok, idle = wait_idle(thr)
                 print(f"[{k}/{total}] {eng} {fam}-{q} t={t} fa={fa} round={rnd} attempt={attempt} (idle pre-check {idle:.3f})",
                       flush=True)
@@ -222,14 +257,17 @@ def cmd_run(a):
                 except RuntimeError as e:
                     print("  ERROR:", e, file=sys.stderr)
                     break
-                noisy = noise["foreign_cpu"] > thr or noise["steal"] > 0.03
-                final = (not noisy) or attempt == a.retries
+                cv = max(statistics.stdev(v) / statistics.mean(v) for v in res.values() if len(v) > 1)
+                noise["cv"] = round(cv, 3)
+                noisy = (noise["foreign_cpu"] > thr or noise["steal"] > 0.03 or noise["foreign_p90"] > 2 * thr or cv > 0.10)
+                final = True                                  # selection among attempts happens in `report`
                 rec = dict(tag=a.tag, engine=eng, family=fam, quant=q, threads=t, fa=fa, round=rnd, cmd=cmd, noisy=noisy,
                            final=final, attempt=attempt, ts=time.strftime("%Y-%m-%dT%H:%M:%S"), results=res, **noise)
                 with open(raw_path(a.tag), "a") as f:
                     f.write(json.dumps(rec) + "\n")
                 print(f"  pp512 {statistics.mean(res['pp512']):.1f} t/s, tg128 {statistics.mean(res['tg128']):.2f} t/s; "
-                      f"foreign_cpu={noise['foreign_cpu']:.3f} steal={noise['steal']:.3f} noisy={noisy}", flush=True)
+                      f"foreign mean/p90/max={noise['foreign_cpu']:.3f}/{noise['foreign_p90']:.3f}/{noise['foreign_max']:.3f} "
+                      f"steal={noise['steal']:.3f} cv={cv:.3f} noisy={noisy}", flush=True)
                 if not noisy:
                     break
     print("raw results in", raw_path(a.tag))
@@ -255,7 +293,11 @@ def read_stream_bw():
 def cmd_report(a):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from bytes_per_token import bytes_per_token
-    raw = [r for r in load_raw(a.tag) if r.get("final")]
+    groups = {}
+    for r in load_raw(a.tag):
+        groups.setdefault((r["engine"], r["family"], r["quant"], r["threads"], r["fa"], r["round"]), []).append(r)
+    # per invocation key: the least-disturbed attempt (clean ones first, then lowest rep-to-rep CV + foreign CPU + steal)
+    raw = [min(rs, key=lambda x: (x["noisy"], x.get("cv", 0.0) + x["foreign_cpu"] + x["steal"])) for rs in groups.values()]
     if not raw:
         sys.exit(f"no raw results for tag {a.tag}; run `run_bench.py run --tag {a.tag}` first")
     bw = read_stream_bw()
@@ -377,8 +419,8 @@ def main():
     r.add_argument("--models", default="qwen,llama")
     r.add_argument("--quants", default="f16,q8_0,q4_0")
     r.add_argument("--threads", default="8,4,2,1")
-    r.add_argument("--fa", default="1,0", help="llama-bench -fa values, stock default (auto -> enabled on CPU) first")
-    r.add_argument("--fa-full-threads", default="4,8", help="thread counts that run every --fa value (others: first only)")
+    r.add_argument("--fa", default="0,1", help="llama-bench -fa values; fa=0 first (it is 8x faster for pp512 on this CPU, 'auto' resolves to enabled)")
+    r.add_argument("--fa-full-threads", default="", help="thread counts that run every --fa value (others: first only). fa=1 (llama.cpp's stock default) is slow here, so by default it is only run as a separate supplementary pass: --fa 1 --threads 8 --quants f16")
     r.add_argument("--engines", default="llama,ours")
     r.add_argument("--rounds", type=int, default=1)
     r.add_argument("--reps", type=int, default=5)
@@ -388,7 +430,7 @@ def main():
                    help="max foreign CPU fraction (of the whole VM) to start/accept a run; default 0.15 + 0.04*(ncpu - threads). "
                         "This VM is shared with other projects' jobs and is never fully idle (measured minimum 6%%, median ~20%% "
                         "foreign load), so a stricter default would never be met")
-    r.add_argument("--retries", type=int, default=2)
+    r.add_argument("--retries", type=int, default=3)
     r.set_defaults(fn=cmd_run)
     p = sub.add_parser("report")
     p.add_argument("--tag", default="main")
