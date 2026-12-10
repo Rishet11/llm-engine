@@ -78,7 +78,14 @@ def foreign_load(duration=2.0):
     return (b1 - b0) / dt, (s1 - s0) / dt           # busy fraction of all CPUs, steal fraction
 
 
+OTHER_LOCK = "/tmp/ownbench/BENCH_RUNNING"        # the core agent marks its own timing runs with this file
+
+
 def wait_idle(thresh, timeout=90):
+    # someone else is timing something (core agent's lock file): never overlap with it (give up after 30 min)
+    dl = time.time() + 1800
+    while os.path.exists(OTHER_LOCK) and time.time() < dl:
+        time.sleep(3.0)
     t0 = time.time()
     quiet = 0
     last = None
@@ -252,7 +259,14 @@ def cmd_run(a):
     with open(lock, "w") as f:
         f.write(f"run_bench.py pid {os.getpid()} started {time.strftime('%F %T')}; {total} invocations; please keep the CPU free\n")
     import atexit
-    atexit.register(lambda: os.path.exists(lock) and os.remove(lock))
+    import signal
+
+    def cleanup(*_):
+        if os.path.exists(lock):
+            os.remove(lock)
+    atexit.register(cleanup)
+    for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        signal.signal(sig, lambda *_: (cleanup(), os._exit(143)))
     for (fam, q, t) in configs:
         path = model_path(fam, q)
         if not os.path.exists(path):
@@ -339,11 +353,13 @@ def cmd_report(a):
     # pool repetitions over rounds
     pooled = {}
     noisy_n = {}
+    fl = {}
     for r in raw:
         for test, samples in r["results"].items():
             k = (r["engine"], r["family"], r["quant"], r["threads"], r["fa"], test)
             pooled.setdefault(k, []).extend(samples)
             noisy_n[k] = noisy_n.get(k, 0) + (1 if r["noisy"] else 0)
+            fl.setdefault(k, []).append(r["foreign_cpu"])
     bpt = {}
     rows = []
     cpu = cpu_model()
@@ -361,7 +377,7 @@ def cmd_report(a):
                          tps_mean=round(m, 3), tps_std=round(s, 3), n_runs=len(pooled[k]),
                          flash_attn=fa if eng == "llama" else "n/a",
                          tps_median=round(statistics.median(pooled[k]), 3), tps_max=round(max(pooled[k]), 3),
-                         noisy_invocations=noisy_n[k],
+                         noisy_invocations=noisy_n[k], foreign_cpu=round(statistics.mean(fl[k]), 3),
                          read_bw_gbps=bw.get(t) if test == "tg128" else None,
                          bytes_per_token_mb=round(bpt[path]["total_bytes"] / 1e6, 2) if test == "tg128" else None,
                          ceiling_tps=round(ceil, 2) if ceil else None, pct_of_ceiling=round(pct, 1) if pct else None,
