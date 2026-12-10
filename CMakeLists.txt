@@ -33,6 +33,9 @@ set(LLM_SOURCES
   src/gguf.cpp
   src/unicode.cpp
   src/tokenizer.cpp
+  src/quant.cpp
+  src/kernels.cpp
+  src/threadpool.cpp
 )
 
 add_library(llmcore STATIC ${LLM_SOURCES})

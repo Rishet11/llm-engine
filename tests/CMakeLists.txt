@@ -10,3 +10,5 @@ endfunction()
 
 llm_add_test(test_gguf)
 llm_add_test(test_tokenizer)
+llm_add_test(test_kernels)
+llm_add_test(test_threadpool)
