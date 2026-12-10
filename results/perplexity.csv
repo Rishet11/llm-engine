@@ -1,0 +1,9 @@
+engine,model,quant,ppl,ppl_err,chunks,ctx,threads,seconds
+llama.cpp,qwen2.5-0.5b-instruct,f32,13.75680,0.38939,40,512,8,48.0
+llama.cpp,qwen2.5-0.5b-instruct,f16,13.75660,0.38938,40,512,8,43.6
+llama.cpp,qwen2.5-0.5b-instruct,q8_0,13.80070,0.39099,40,512,8,45.3
+llama.cpp,qwen2.5-0.5b-instruct,q4_0,16.46570,0.48093,40,512,8,37.0
+llama.cpp,llama-3.2-1b-instruct,f32,14.34320,0.40369,40,512,8,123.2
+llama.cpp,llama-3.2-1b-instruct,f16,14.34300,0.40368,40,512,8,100.6
+llama.cpp,llama-3.2-1b-instruct,q8_0,14.36360,0.40441,40,512,8,101.6
+llama.cpp,llama-3.2-1b-instruct,q4_0,17.32290,0.49642,40,512,8,81.6
