@@ -73,7 +73,8 @@ def _bars(best, test, fname, title):
             top = max(top, max(y + e for y, e in zip(ys, es)))
             for x, y in zip(xs, ys):
                 ax.annotate(f"{y:.0f}" if y >= 100 else f"{y:.1f}", (x, y), xytext=(0, 3), textcoords="offset points",
-                            ha="center", va="bottom", fontsize=8, color=INK)
+                            ha="center", va="bottom", fontsize=8, color=INK, zorder=5,
+                            bbox=dict(boxstyle="square,pad=0.08", fc=SURFACE, ec="none"))   # keeps the label legible over the ceiling dashes
         if test == "tg128":
             for i, q in enumerate(quants):
                 r = best.get(("llama.cpp", model, q, threads, test))
@@ -111,7 +112,12 @@ def _scaling(best, test, fname, title, bw):
                 e = [float(p[1]["tps_std"]) for p in pts]
                 ax.errorbar(t, y, yerr=e, color=col, linewidth=2, marker="o", markersize=5, markeredgecolor=SURFACE,
                             markeredgewidth=1.2, elinewidth=0.8, capsize=2, label=lab)
-                ax.annotate(f"{y[-1]:.0f}" if y[-1] >= 100 else f"{y[-1]:.1f}", (t[-1], y[-1]), xytext=(4, 0),
+                # end-of-line value; the higher of the two engines' labels goes above its point, the lower one below,
+                # so close end points do not overprint each other
+                other = [float(r["tps_mean"]) for k, r in best.items() if k[0] != eng and k[1] == model and k[2] == q
+                         and k[3] == t[-1] and k[4] == test]
+                dy = 6 if (not other or y[-1] >= max(other)) else -6
+                ax.annotate(f"{y[-1]:.0f}" if y[-1] >= 100 else f"{y[-1]:.1f}", (t[-1], y[-1]), xytext=(5, dy),
                             textcoords="offset points", fontsize=8, color=INK, va="center")
             if test == "tg128":
                 cs = sorted((k[3], float(r["ceiling_tps"])) for k, r in best.items()
