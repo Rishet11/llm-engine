@@ -29,6 +29,9 @@ int main(int argc, char** argv) {
     const std::string cmd = argv[1];
     try {
         if (cmd == "tokenize") return cmd_tokenize(argc, argv);
+        if (cmd == "generate") return cmd_generate(argc, argv);
+        if (cmd == "logits") return cmd_logits(argc, argv);
+        if (cmd == "info") return cmd_info(argc, argv);
         std::fprintf(stderr, "llm: unknown command '%s'\n\n", cmd.c_str());
         print_usage();
         return 2;

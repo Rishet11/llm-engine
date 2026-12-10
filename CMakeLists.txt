@@ -36,6 +36,10 @@ set(LLM_SOURCES
   src/quant.cpp
   src/kernels.cpp
   src/threadpool.cpp
+  src/model.cpp
+  src/engine.cpp
+  src/sampler.cpp
+  src/chat.cpp
 )
 
 add_library(llmcore STATIC ${LLM_SOURCES})
@@ -50,7 +54,13 @@ if(LLM_SANITIZE)
   target_link_options(llmcore PUBLIC -fsanitize=address,undefined)
 endif()
 
-add_executable(llm apps/llm.cpp apps/cmd_tokenize.cpp)
+add_executable(llm
+  apps/llm.cpp
+  apps/cmd_tokenize.cpp
+  apps/cmd_generate.cpp
+  apps/cmd_logits.cpp
+  apps/cmd_info.cpp
+)
 target_link_libraries(llm PRIVATE llmcore)
 target_include_directories(llm PRIVATE apps)
 target_compile_options(llm PRIVATE ${LLM_WARN_FLAGS} ${LLM_OPT_FLAGS})
