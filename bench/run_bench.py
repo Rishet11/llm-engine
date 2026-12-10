@@ -409,13 +409,13 @@ def write_md(rows, raw, bw, bpt, tag):
         idx[(r["engine"], r["model"], r["quant"], r["threads"], r["flash_attn"], r["test"])] = r
     keys = sorted({(r["model"], r["quant"], r["threads"]) for r in rows},
                   key=lambda k: (k[0], ["f32", "f16", "q8_0", "q4_0"].index(k[1]), k[2]))
-    fas = sorted({r["flash_attn"] for r in rows if r["engine"] == "llama.cpp"})
+    fas = sorted({r["flash_attn"] for r in rows if r["engine"] == "llama.cpp"}, reverse=True)   # fa=1 (stock) first
     has_ours = any(r["engine"] == "ours" for r in rows)
 
     def cell(r):
         return f"{r['tps_mean']:.1f} ± {r['tps_std']:.1f}" if r else "-"
 
-    L = [f"# Benchmark: llama.cpp {LLAMA_CPP.split()[0]} vs this engine", "",
+    L = [f"# Benchmark: llama.cpp {LLAMA_CPP.split()[0]}" + (" vs this engine" if has_ours else " reference numbers (engine not run)"), "",
          f"Machine: **{MACHINE_LABEL}** ({cpu_model()}), shared KVM guest, AVX2/FMA/F16C, no AVX-512, no GPU. "
          "llama-bench semantics: `-p 512 -n 128 -r 5`, one warm-up run excluded, tokens/s = mean ± sample std over the "
          "repetitions (pooled over rounds when >1). pp512 = one 512-token batch from an empty cache; tg128 = 128 sequential "
@@ -431,7 +431,7 @@ def write_md(rows, raw, bw, bpt, tag):
     L.append("")
     for test, title in (("tg128", "Token generation (tg128, tokens/s)"), ("pp512", "Prompt processing (pp512, tokens/s)")):
         L += [f"## {title}", ""]
-        hdr = ["model", "quant", "thr"] + [f"llama.cpp fa={fa}" for fa in fas]
+        hdr = ["model", "quant", "thr"] + [f"llama.cpp fa={fa}" + (" (stock)" if fa == "1" else "") for fa in fas]
         if has_ours:
             hdr += ["ours", "ours / best llama.cpp same-T"]
         if test == "tg128":
@@ -470,8 +470,9 @@ def main():
     r.add_argument("--models", default="qwen,llama")
     r.add_argument("--quants", default="f16,q8_0,q4_0")
     r.add_argument("--threads", default="4,8,2,1")
-    r.add_argument("--fa", default="0,1", help="llama-bench -fa values; fa=0 first (it is 8x faster for pp512 on this CPU, 'auto' resolves to enabled)")
-    r.add_argument("--fa-full-threads", default="", help="thread counts that run every --fa value (others: first only). fa=1 (llama.cpp's stock default) is slow here, so by default it is only run as a separate supplementary pass: --fa 1 --threads 8 --quants f16")
+    r.add_argument("--fa", default="1,0", help="llama-bench -fa values (fa=1 is what llama.cpp's default 'auto' resolves to on this CPU; fa=0 is the non-flash attention "
+                        "path that the token-match reference uses). The first value is used at every thread count, the rest only at --fa-full-threads")
+    r.add_argument("--fa-full-threads", default="", help="thread counts that run every --fa value; all other thread counts run only the first --fa value (default: none, e.g. use 8,4 to also run fa=0 there)")
     r.add_argument("--engines", default="llama,ours")
     r.add_argument("--rounds", type=int, default=1)
     r.add_argument("--reps", type=int, default=5)

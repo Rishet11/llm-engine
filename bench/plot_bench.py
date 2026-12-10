@@ -51,21 +51,26 @@ def _short(model):
 def _bars(best, test, fname, title):
     models = sorted({k[1] for k in best})
     threads = max(k[3] for k in best if k[0] == "llama.cpp")
-    fig, axes = plt.subplots(1, len(models), figsize=(5.4 * len(models), 3.9), squeeze=False)
-    has_ours = any(k[0] == "ours" for k in best)
+    fig, axes = plt.subplots(1, len(models), figsize=(5.4 * len(models), 4.1), squeeze=False)
+    engines = [(e, c, l) for e, c, l in (("llama.cpp", C_LLAMA, "llama.cpp"), ("ours", C_OURS, "this engine"))
+               if any(k[0] == e for k in best)]
+    handles = {}
     for ax, model in zip(axes[0], models):
         quants = [q for q in QUANTS if ("llama.cpp", model, q, threads, test) in best]
-        w = 0.34
-        for j, (eng, col) in enumerate((("llama.cpp", C_LLAMA), ("ours", C_OURS))):
+        w = 0.34 if len(engines) > 1 else 0.40
+        top = 0.0
+        for j, (eng, col, lab) in enumerate(engines):
+            off = (j - (len(engines) - 1) / 2) * (w + 0.03)
             xs, ys, es = [], [], []
             for i, q in enumerate(quants):
                 r = best.get((eng, model, q, threads, test))
                 if r:
-                    xs.append(i + (j - 0.5) * (w + 0.03)); ys.append(float(r["tps_mean"])); es.append(float(r["tps_std"]))
+                    xs.append(i + off); ys.append(float(r["tps_mean"])); es.append(float(r["tps_std"]))
             if not xs:
                 continue
-            ax.bar(xs, ys, width=w, color=col, edgecolor=SURFACE, linewidth=1.0, label=eng if eng == "llama.cpp" else "this engine",
-                   yerr=es, error_kw=dict(ecolor=INK2, elinewidth=0.8, capsize=2))
+            handles[lab] = ax.bar(xs, ys, width=w, color=col, edgecolor=SURFACE, linewidth=1.0, label=lab,
+                                  yerr=es, error_kw=dict(ecolor=INK2, elinewidth=0.8, capsize=2))
+            top = max(top, max(y + e for y, e in zip(ys, es)))
             for x, y in zip(xs, ys):
                 ax.annotate(f"{y:.0f}" if y >= 100 else f"{y:.1f}", (x, y), xytext=(0, 3), textcoords="offset points",
                             ha="center", va="bottom", fontsize=8, color=INK)
@@ -74,18 +79,18 @@ def _bars(best, test, fname, title):
                 r = best.get(("llama.cpp", model, q, threads, test))
                 if r and r.get("ceiling_tps") not in (None, "", "None"):
                     c = float(r["ceiling_tps"])
-                    ax.plot([i - 0.42, i + 0.42], [c, c], color=INK2, linestyle=(0, (4, 2)), linewidth=1.2,
-                            label="bandwidth ceiling" if i == 0 else None)
+                    top = max(top, c)
+                    h, = ax.plot([i - 0.42, i + 0.42], [c, c], color=INK2, linestyle=(0, (4, 2)), linewidth=1.2)
+                    handles["bandwidth ceiling (read-sum STREAM at same thread count)"] = h
         ax.set_xticks(range(len(quants)))
         ax.set_xticklabels(quants)
         ax.set_title(f"{_short(model)} - {threads} threads", loc="left")
         ax.set_ylabel("tokens / s")
         ax.grid(axis="x", visible=False)
-        ax.margins(y=0.12)
-        h, l = ax.get_legend_handles_labels()
-        ax.legend(h, l, loc="upper right")
+        ax.set_ylim(0, top * 1.12)
     fig.suptitle(f"{title}   [{LABEL}]", x=0.01, ha="left", fontsize=10, color=INK)
-    fig.tight_layout(rect=(0, 0, 1, 0.95))
+    fig.legend(list(handles.values()), list(handles.keys()), loc="lower center", ncol=len(handles), bbox_to_anchor=(0.5, 0.0))
+    fig.tight_layout(rect=(0, 0.07, 1, 0.95))
     fig.savefig(os.path.join(RESULTS, fname), dpi=140)
     plt.close(fig)
 

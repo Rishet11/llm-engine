@@ -1,0 +1,103 @@
+{
+ "machine": "AMD EPYC 7003 cloud VM, 8 vCPU",
+ "cpu": "AMD EPYC 7003 (Milan)",
+ "n_vcpu": 8,
+ "kernel": "6.1.102",
+ "llama_cpp": "v1.1.1 (1579b02545274244eb159d204218d8dfab37baf0)",
+ "stream_read_gbps": {
+  "1": 17.958,
+  "2": 34.122,
+  "3": 47.588,
+  "4": 58.736,
+  "5": 67.44,
+  "6": 73.15,
+  "7": 76.928,
+  "8": 80.619
+ },
+ "invocations": 36,
+ "noisy_final_invocations": 0,
+ "max_steal": 0.0,
+ "max_foreign_cpu": 0.387,
+ "commands": [
+  "/tmp/llm-assets/llama.cpp/build/bin/llama-bench -m MODEL -p 512 -n 128 -r 5 -t 1 -fa 0 -o json",
+  "/tmp/llm-assets/llama.cpp/build/bin/llama-bench -m MODEL -p 512 -n 128 -r 5 -t 2 -fa 0 -o json",
+  "/tmp/llm-assets/llama.cpp/build/bin/llama-bench -m MODEL -p 512 -n 128 -r 5 -t 4 -fa 0 -o json",
+  "/tmp/llm-assets/llama.cpp/build/bin/llama-bench -m MODEL -p 512 -n 128 -r 5 -t 4 -fa 1 -o json",
+  "/tmp/llm-assets/llama.cpp/build/bin/llama-bench -m MODEL -p 512 -n 128 -r 5 -t 8 -fa 0 -o json",
+  "/tmp/llm-assets/llama.cpp/build/bin/llama-bench -m MODEL -p 512 -n 128 -r 5 -t 8 -fa 1 -o json"
+ ],
+ "bytes_per_token": {
+  "llama-3.2-1b-instruct-f16.gguf": {
+   "model": "llama-3.2-1b-instruct-f16.gguf",
+   "arch": "llama",
+   "tied_head": true,
+   "block_bytes": 1946419200,
+   "other_bytes": 8320,
+   "head_bytes": 525336576,
+   "lookup_bytes": 0,
+   "kv_bytes": 2113536.0,
+   "total_bytes": 2473877632.0,
+   "file_bytes": 2479595296
+  },
+  "llama-3.2-1b-instruct-q8_0.gguf": {
+   "model": "llama-3.2-1b-instruct-q8_0.gguf",
+   "arch": "llama",
+   "tied_head": true,
+   "block_bytes": 1034158080,
+   "other_bytes": 8320,
+   "head_bytes": 279085056,
+   "lookup_bytes": 0,
+   "kv_bytes": 2113536.0,
+   "total_bytes": 1315364992.0,
+   "file_bytes": 1321082656
+  },
+  "llama-3.2-1b-instruct-q4_0.gguf": {
+   "model": "llama-3.2-1b-instruct-q4_0.gguf",
+   "arch": "llama",
+   "tied_head": true,
+   "block_bytes": 547618816,
+   "other_bytes": 8320,
+   "head_bytes": 147750912,
+   "lookup_bytes": 0,
+   "kv_bytes": 2113536.0,
+   "total_bytes": 697491584.0,
+   "file_bytes": 703209248
+  },
+  "qwen2.5-0.5b-instruct-f16.gguf": {
+   "model": "qwen2.5-0.5b-instruct-f16.gguf",
+   "arch": "qwen2",
+   "tied_head": true,
+   "block_bytes": 715935744,
+   "other_bytes": 3584,
+   "head_bytes": 272269312,
+   "lookup_bytes": 0,
+   "kv_bytes": 792576.0,
+   "total_bytes": 989001216.0,
+   "file_bytes": 994157120
+  },
+  "qwen2.5-0.5b-instruct-q8_0.gguf": {
+   "model": "qwen2.5-0.5b-instruct-q8_0.gguf",
+   "arch": "qwen2",
+   "tied_head": true,
+   "block_bytes": 380473344,
+   "other_bytes": 3584,
+   "head_bytes": 144643072,
+   "lookup_bytes": 0,
+   "kv_bytes": 792576.0,
+   "total_bytes": 525912576.0,
+   "file_bytes": 531068480
+  },
+  "qwen2.5-0.5b-instruct-q4_0.gguf": {
+   "model": "qwen2.5-0.5b-instruct-q4_0.gguf",
+   "arch": "qwen2",
+   "tied_head": true,
+   "block_bytes": 201560064,
+   "other_bytes": 3584,
+   "head_bytes": 76575744,
+   "lookup_bytes": 0,
+   "kv_bytes": 792576.0,
+   "total_bytes": 278931968.0,
+   "file_bytes": 284087872
+  }
+ }
+}
