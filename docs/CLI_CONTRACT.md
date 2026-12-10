@@ -35,6 +35,24 @@ SIMD target is AVX2 (not NEON); Metal is not part of the project.
     tg starts from an empty cache; warm-up per test).
   * `perplexity`: exact llama-perplexity algorithm written below (BOS handling, 4-sequence batching, scoring).
 
+* **v2.2** - correction and measured facts (the earlier text of this contract was wrong on one point):
+  * F16 weights and the f16 KV cache are dotted against **f32** activations (`type_traits_cpu[F16].vec_dot_type = F32` in the
+    pinned llama.cpp), not f16 ones. Q and the softmax probabilities are therefore **not** rounded to f16 in the
+    flash-attention-off path; the only f16 rounding in attention is the storage of K and V in the cache. The numerics paragraph
+    in section 2 was corrected; `results/logit_baseline.md` carries the corrected attribution.
+  * Measured (`scripts/verify_engine.py`, `results/verification.md`): the engine with an **f32** KV cache matches HF float32 to 3.0e-4
+    (Qwen) / 8.7e-5 (Llama) max-abs on every position of the 20 prompts, and with an **f16** KV cache it deviates from HF by 0.162 /
+    0.024, i.e. by the same amount as llama.cpp: the K/V storage rounding explains llama.cpp's whole deviation from HF.
+  * llama.cpp logits come in two flavours that differ from *each other*: whole prompt in one ubatch (batched GEMM paths,
+    `llama_logits_<gguf>_<i>.npy`) and one token per decode (n=1 kernels, `llama_logits_n1_<gguf>_<i>.npy`, `llama_ref logits
+    --prompt-batch 1`, same numerics as `llama_ref gen`). For Q8_0/Q4_0 they differ by up to 0.95 / 1.05 (Qwen) and 0.44 / 0.56
+    (Llama) max-abs; for F32/F16 by up to 0.07-0.17 (Qwen, because f16 K/V rounding flips amplify summation-order noise) and ~0.012
+    (Llama). The engine's Q8_0 and Q4_0 logits equal the **n=1** flavour exactly (max-abs 0.0 on all positions, both models), so
+    the n=1 file is the right reference for them; `compare_logits.py --ref-kind llama1` (token by token) vs `--ref-kind llama`
+    (batched, informational). For F32/F16 the engine is as close to llama.cpp as llama.cpp's own two paths are to each other.
+  * bench (section 5): llama-bench's defaults are `n_batch` 2048, `n_ubatch` 512, so pp512 is a single
+    ubatch; its KV cache is f16/f16; it reports both `-fa 0` and `-fa 1` in `results/bench.md`.
+
 * **v2.1** - facts verified on this machine (llama.cpp v1.1.1):
   * `results/ref/gen_<model>.jsonl` are the golden greedy references for all 8 GGUFs (flash-attn off, f16 KV, one token at a
     time). llama.cpp's own output is **bit-identical at 1, 2 and 8 threads** (tokens and logit gaps), so thread count is not a
@@ -110,11 +128,14 @@ Reference (`tools/ref/llama_ref gen`) lines have the same schema plus the extra 
 Numerics the reference uses (so that token-exact agreement is a fair expectation):
 
 * KV cache f16 for K and V (K and V rounded to f16 on write), attention computed with flash-attention OFF:
-  `KQ = K . Q` with Q rounded to f16 and f32 accumulation, scale and softmax in f32 (including `1/sqrt(head_dim)`),
-  `KQV = V . softmax` with the probabilities rounded to f16 (`mul_mat` with an f16 `src0` converts `src1` to f16 first),
-  f32 accumulation. The same type-conversion rule is applied to every matmul: `src1` (the activations) is converted to the
-  `vec_dot_type` of the weight type: F32 -> F32, F16 -> F16, **Q8_0 -> Q8_0, Q4_0 -> Q8_0** (activations quantized to
-  Q8_0 blocks of 32 with `d = amax/127` stored as f16, `qs = round(x/d)`), then dotted block by block.
+  `KQ = K . Q` with f32 accumulation, scale and softmax in f32 (including `1/sqrt(head_dim)`), `KQV = V . softmax`
+  with f32 accumulation. K and V are the only attention operands stored as f16; **Q and the softmax probabilities stay
+  f32 and are not rounded to f16** (in the pinned llama.cpp the CPU `vec_dot_type` of an F16 weight/cache tensor is
+  F32, `ggml_vec_dot_f16_f32`: the f16 operand is widened on the fly and `src1` is not converted; see
+  `ggml/src/ggml-cpu/ggml-cpu.c`, `type_traits_cpu[GGML_TYPE_F16]`). The activations of every matmul are converted to the
+  `vec_dot_type` of the weight type: F32 -> F32, **F16 -> F32** (activations stay f32), **Q8_0 -> Q8_0, Q4_0 -> Q8_0**
+  (activations quantized to Q8_0 blocks of 32 with `d = amax/127` stored as f16, `qs = round(x/d)`), then dotted block
+  by block.
 * All non-matmul math (RMSNorm, RoPE, SiLU, residual adds, softmax) in f32. RoPE: NeoX-style pairing
   (`rope_type` NEOX for Qwen2, NORM for Llama) with `freq_base` from the GGUF; Llama-3.2 additionally uses the
   `rope_freqs.weight` tensor (llama3 frequency scaling, factor 32, low/high freq factors 1/4, original ctx 8192).
