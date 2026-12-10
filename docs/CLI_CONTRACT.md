@@ -46,8 +46,9 @@ SIMD target is AVX2 (not NEON); Metal is not part of the project.
   * With `GGML_CPU_REPACK=ON` (default) **all** Q4_0 tensors, including `token_embd.weight` used as the tied LM head, are
     repacked to q4_0 8x8 on AVX2 (169 tensors for Qwen). Q8_0/F16/F32 tensors are not repacked.
   * Qwen GGUF carries `tokenizer.ggml.normalizer.nfc=true` (ignored for BPE by llama.cpp v1.1.1); Llama GGUF has
-    `tokenizer.ggml.clean_spaces=true` (detokenization only). Both vocabularies contain `</s>` (id 128247 in Qwen's padded vocab)
-    which llama.cpp force-types as CONTROL ("control-looking token" warning); none of the prompts contain `</s>`.
+    `tokenizer.ggml.clean_spaces=true` (detokenization only). The Qwen vocabulary has a plain token `</s>` (id 128247) which
+    llama.cpp force-types as CONTROL ("control-looking token" warning, so `</s>` in a prompt would parse as one special token);
+    none of the prompts contain `</s>`.
   * Shared machine: benchmarks need all 8 vCPUs; OpenMP-style spin barriers collapse (10-50x slowdowns) when two 8-thread
     processes overlap. While `/tmp/llm-assets/BENCH_RUNNING` exists the harness is measuring; please do not start CPU-heavy
     work (parallel builds, test suites, 8-thread runs) until it disappears, or run it under `nice -n 19` with at most 2 threads.
