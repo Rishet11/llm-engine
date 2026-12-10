@@ -1,0 +1,20 @@
+The capital of France is
+def fibonacci(n):\n    if n < 2:\n        return n\n    return fibonacci(n - 1) + fibonacci(n - 2)\n\nprint(fibonacci(10))
+Solve step by step: if 3x + 7 = 25, then x =
+भारत की राजधानी नई दिल्ली है। हिंदी में एक छोटी कहानी सुनाइए:
+中文是世界上使用人数最多的语言之一。请用中文介绍一下北京：
+Emoji test 😀🎉🚀 family 👨‍👩‍👧‍👦 flag 🇯🇵 sun ☀️ — describe the mood in words:
+In 2023 the population was 8,045,311,447 (about 8.05e9), growing 0.9% per year; 3.14159 * 2^10 =
+   leading spaces, and trailing spaces   
+Hello,   world!!!  What??  ...really?!  (yes) [no] {maybe} <tag> "quoted" 'single' a/b\\c #hash @at $dollar %pct ^caret &amp *star ~tilde `tick` |pipe| ;semi :colon --dash-- __under__
+Once upon a time
+<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2+2?<|im_end|>\n<|im_start|>assistant\n
+<|begin_of_text|><|start_header_id|>user<|end_header_id|>\n\nWhat is the capital of Japan?<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n
+Thermodynamics describes how energy moves and changes form. The first law states that energy cannot be created or destroyed, only transferred or converted; the second law says that the entropy of an isolated system never decreases. Together they explain why heat flows from hot bodies to cold ones, why perpetual motion machines cannot exist, and why every real engine wastes some of its fuel as heat. In the nineteenth century, engineers such as Carnot, Clausius and Kelvin turned these observations into precise mathematics, and the key question became
+SELECT name, COUNT(*) AS n FROM orders WHERE created_at >= '2024-01-01' GROUP BY name ORDER BY n DESC LIMIT 10;
+Café naïve résumé façade, Zürich, Straße, Ñandú; Привет, мир! Здравствуйте. こんにちは世界。 안녕하세요.
+1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 100 1000 10000 123456789
+A\tB\tC\nTabs\tand\tnewlines\n\n\nthree newlines above; trailing tab\t
+Translate English to French: 'The cat sat on the mat.' ->
+{"name": "Alice", "age": 30, "tags": ["a", "b"], "nested": {"k": null, "ok": true}} The JSON above describes
+Q: Why is the sky blue?\nA:
