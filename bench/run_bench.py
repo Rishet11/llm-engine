@@ -106,7 +106,7 @@ def proc_cpu_seconds(pid):
         return None
 
 
-def timed(cmd):
+def timed(cmd, abort_thresh=None, abort_window=15, hard_timeout=1500):
     """Run cmd; sample the machine once per second while it runs.
 
     Returns (stdout, stderr, rc, noise). `noise`: wall_s, foreign_cpu (mean fraction of the whole VM used by processes other
@@ -122,6 +122,7 @@ def timed(cmd):
     th = threading.Thread(target=lambda: res.update(zip(("out", "err"), p.communicate())))
     th.start()
     intervals = []
+    aborted = None
     pb, pt, ps = b0, t0, s0
     pc, pw = proc_cpu_seconds(p.pid), w0
     last_child = pc or 0.0
@@ -135,9 +136,22 @@ def timed(cmd):
         intervals.append(max(0.0, (b1 - pb) / CLK - (c1 - pc)) / cap)
         pb, pt, ps, pc, pw = b1, t1, s1, c1, w1
         last_child = c1
+        # Spin-barrier threads collapse (10-50x) when another process shares a vCPU with them, so a sustained foreign load
+        # makes the whole invocation meaningless: kill it early and let the caller wait for a quiet window and retry.
+        if abort_thresh is not None and len(intervals) >= abort_window and w1 - w0 > 20:
+            recent = intervals[-abort_window:]
+            if sum(recent) / len(recent) > abort_thresh:
+                aborted = f"sustained foreign load {sum(recent) / len(recent):.3f} > {abort_thresh:.3f}"
+        if w1 - w0 > hard_timeout:
+            aborted = f"timeout after {hard_timeout}s"
+        if aborted:
+            p.kill()
+            break
     th.join()
     w1 = time.time()
     b1, t1, s1 = read_stat()
+    if aborted:
+        p.wait()
     cap_total = max(1e-6, (w1 - w0) * ncpu)
     child = last_child
     foreign = max(0.0, (b1 - b0) / CLK - child) / cap_total
@@ -146,7 +160,7 @@ def timed(cmd):
     return res.get("out", ""), res.get("err", ""), p.returncode, dict(
         wall_s=round(w1 - w0, 1), foreign_cpu=round(foreign, 4), foreign_p90=round(iv[int(0.9 * (len(iv) - 1))], 4),
         foreign_max=round(iv[-1], 4), steal=round(steal, 4), child_cpu_s=round(child, 1),
-        loadavg1=float(open("/proc/loadavg").read().split()[0]))
+        loadavg1=float(open("/proc/loadavg").read().split()[0]), aborted=aborted)
 
 
 # ----------------------------------------------------------------------------------------------------- running
@@ -154,10 +168,12 @@ def model_path(family, quant):
     return os.path.join(MODELS_DIR, f"{FAMILIES[family]}-{quant}.gguf")
 
 
-def run_llama_bench(path, threads, fa, reps):
+def run_llama_bench(path, threads, fa, reps, abort_thresh=None):
     cmd = [LLAMA_BENCH, "-m", path, "-p", "512", "-n", "128", "-r", str(reps), "-t", str(threads), "-fa", str(fa),
            "-o", "json"]
-    out, err, rc, noise = timed(cmd)
+    out, err, rc, noise = timed(cmd, abort_thresh)
+    if noise["aborted"]:
+        return None, noise, " ".join(cmd)
     if rc != 0:
         raise RuntimeError(f"llama-bench failed ({rc}): {err[-500:]}")
     res = {}
@@ -169,9 +185,11 @@ def run_llama_bench(path, threads, fa, reps):
     return res, noise, " ".join(cmd)
 
 
-def run_ours(llm, path, threads, reps):
+def run_ours(llm, path, threads, reps, abort_thresh=None):
     cmd = [llm, "bench", "--model", path, "-p", "512", "-n", "128", "-r", str(reps), "-t", str(threads), "--json"]
-    out, err, rc, noise = timed(cmd)
+    out, err, rc, noise = timed(cmd, abort_thresh)
+    if noise["aborted"]:
+        return None, noise, " ".join(cmd)
     if rc != 0:
         raise RuntimeError(f"llm bench failed ({rc}): {err[-500:]}")
     j = json.loads(out.strip().splitlines()[-1])
@@ -251,12 +269,20 @@ def cmd_run(a):
                       flush=True)
                 try:
                     if eng == "llama":
-                        res, noise, cmd = run_llama_bench(path, t, fa, a.reps)
+                        res, noise, cmd = run_llama_bench(path, t, fa, a.reps, 0.6 * thr)
                     else:
-                        res, noise, cmd = run_ours(llm, path, t, a.reps)
+                        res, noise, cmd = run_ours(llm, path, t, a.reps, 0.6 * thr)
                 except RuntimeError as e:
                     print("  ERROR:", e, file=sys.stderr)
                     break
+                if res is None:
+                    rec = dict(tag=a.tag, engine=eng, family=fam, quant=q, threads=t, fa=fa, round=rnd, cmd=cmd, noisy=True,
+                               final=True, attempt=attempt, ts=time.strftime("%Y-%m-%dT%H:%M:%S"), results=None, **noise)
+                    with open(raw_path(a.tag), "a") as f:
+                        f.write(json.dumps(rec) + "\n")
+                    print(f"  ABORTED: {noise['aborted']}; waiting for a quieter machine", flush=True)
+                    wait_idle(thr, timeout=300)
+                    continue
                 cv = max(statistics.stdev(v) / statistics.mean(v) for v in res.values() if len(v) > 1)
                 noise["cv"] = round(cv, 3)
                 noisy = (noise["foreign_cpu"] > thr or noise["steal"] > 0.03 or noise["foreign_p90"] > 2 * thr or cv > 0.10)
@@ -297,7 +323,8 @@ def cmd_report(a):
     for r in load_raw(a.tag):
         groups.setdefault((r["engine"], r["family"], r["quant"], r["threads"], r["fa"], r["round"]), []).append(r)
     # per invocation key: the least-disturbed attempt (clean ones first, then lowest rep-to-rep CV + foreign CPU + steal)
-    raw = [min(rs, key=lambda x: (x["noisy"], x.get("cv", 0.0) + x["foreign_cpu"] + x["steal"])) for rs in groups.values()]
+    raw = [min(rs, key=lambda x: (x["noisy"], x.get("cv", 0.0) + x["foreign_cpu"] + x["steal"]))
+           for rs in ([x for x in g if x["results"]] for g in groups.values()) if rs]
     if not raw:
         sys.exit(f"no raw results for tag {a.tag}; run `run_bench.py run --tag {a.tag}` first")
     bw = read_stream_bw()
@@ -418,7 +445,7 @@ def main():
     r = sub.add_parser("run")
     r.add_argument("--models", default="qwen,llama")
     r.add_argument("--quants", default="f16,q8_0,q4_0")
-    r.add_argument("--threads", default="8,4,2,1")
+    r.add_argument("--threads", default="4,8,2,1")
     r.add_argument("--fa", default="0,1", help="llama-bench -fa values; fa=0 first (it is 8x faster for pp512 on this CPU, 'auto' resolves to enabled)")
     r.add_argument("--fa-full-threads", default="", help="thread counts that run every --fa value (others: first only). fa=1 (llama.cpp's stock default) is slow here, so by default it is only run as a separate supplementary pass: --fa 1 --threads 8 --quants f16")
     r.add_argument("--engines", default="llama,ours")
