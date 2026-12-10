@@ -3,7 +3,7 @@
 
     verify_engine.py [--engine build/llm] [--models qwen,llama] [--quants f32,f16,q8_0,q4_0] [-t 8] [--skip tokens,tokenizer,logits]
 
-Per model x quant (the 8 GGUFs in /tmp/llm-assets/models):
+Per model x quant (the 8 GGUFs in $LLM_ASSETS/models):
   tokens     scripts/compare_tokens.py (generate): 20 prompts x 32 greedy tokens vs results/ref/gen_<model>.jsonl (llama.cpp,
              flash-attn off, f16 KV, prompt evaluated one token at a time). A prompt counts only if all 32 tokens are identical.
   logits     scripts/compare_logits.py: all positions of the 20 prompts, `llm logits` vs
@@ -24,10 +24,11 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import time
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ASSETS = os.environ.get("ASSETS_ROOT", "/tmp/llm-assets")
+ASSETS = os.environ.get("LLM_ASSETS") or os.environ.get("ASSETS_ROOT") or "/tmp/llm-assets"
 MODELS = os.path.join(ASSETS, "models")
 REFDIR = os.path.join(ASSETS, "ref")
 WIKI = os.path.join(ASSETS, "data", "wiki.test.raw")
@@ -68,7 +69,7 @@ def tokenizer_rows(engine, fam, gguf, log):
 
 
 def logits_row(engine, gguf, fam, quant, ref_kind, kv, threads, log, tag):
-    js = f"/tmp/verify_logits_{tag}.json"
+    js = os.path.join(tempfile.gettempdir(), f"verify_logits_{os.getpid()}_{tag}.json")
     cmd = [PY, "-I", os.path.join(REPO, "scripts", "compare_logits.py"), "--engine", engine, "--model", gguf, "--family", fam,
            "--quant", quant, "--ref-kind", ref_kind, "-t", str(threads), "--json-out", js, "--engine-args", f"--kv-type {kv}"]
     rc, out, dt = run(cmd, log)

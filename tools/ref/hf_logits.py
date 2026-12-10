@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """HF transformers float32 reference logits on the SAME token ids as the llama.cpp reference.
 
-    hf_logits.py --model-dir /tmp/llm-assets/hf/Qwen2.5-0.5B-Instruct --ids results/ref/gen_qwen2.5-0.5b-instruct-f32.jsonl \
-                 --out-dir /tmp/llm-assets/ref --family qwen [--idx 0,3,7 | --idx all]
+    hf_logits.py --model-dir $LLM_ASSETS/hf/Qwen2.5-0.5B-Instruct --ids results/ref/gen_qwen2.5-0.5b-instruct-f32.jsonl \
+                 --out-dir $LLM_ASSETS/ref --family qwen [--idx 0,3,7 | --idx all]
 
 `--ids` is any JSON-lines file with {"prompt_idx","prompt_ids"} (llama_ref `tok` or `gen` output, or the engine's). For every
 selected prompt it runs the HF model (weights upcast bf16 -> float32 exactly, eager attention, float32 everywhere) on the

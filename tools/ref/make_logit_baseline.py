@@ -6,7 +6,7 @@ resulting .npy under <ref-dir>/llama_logits_<stem>_<idx>.npy (usable as the refe
 and compares it with <ref-dir>/hf_logits_<family>_<idx>.npy (tools/ref/hf_logits.py). This calibrates how much logit error a
 correct implementation of each quantization is expected to show (the engine's tolerances in compare_logits.py come from it).
 
-    make_logit_baseline.py [--ref-dir /tmp/llm-assets/ref] [--quants f32,f16,q8_0,q4_0] [-t 2]
+    make_logit_baseline.py [--ref-dir $LLM_ASSETS/ref] [--quants f32,f16,q8_0,q4_0] [-t 2]
 """
 import argparse
 import importlib.util
@@ -21,7 +21,7 @@ spec = importlib.util.spec_from_file_location("compare_logits", os.path.join(REP
 cl = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cl)
 
-ASSETS = os.environ.get("ASSETS_ROOT", "/tmp/llm-assets")
+ASSETS = os.environ.get("LLM_ASSETS") or os.environ.get("ASSETS_ROOT") or "/tmp/llm-assets"
 FAMILIES = {"qwen": "qwen2.5-0.5b-instruct", "llama": "llama-3.2-1b-instruct"}
 
 

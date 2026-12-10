@@ -4,7 +4,12 @@
 cmake_minimum_required(VERSION 3.16)
 project(llama_ref CXX)
 
-set(LLAMA_CPP_DIR "/tmp/llm-assets/llama.cpp" CACHE PATH "llama.cpp checkout (v1.1.1) that has been built into build/")
+if(DEFINED ENV{LLM_ASSETS})
+  set(_assets "$ENV{LLM_ASSETS}")
+else()
+  set(_assets "/tmp/llm-assets")
+endif()
+set(LLAMA_CPP_DIR "${_assets}/llama.cpp" CACHE PATH "llama.cpp checkout (v1.1.1) that has been built into build/")
 set(LLAMA_CPP_BUILD "${LLAMA_CPP_DIR}/build" CACHE PATH "llama.cpp build directory")
 
 set(CMAKE_CXX_STANDARD 17)

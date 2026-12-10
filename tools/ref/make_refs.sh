@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Regenerate every reference artifact the comparison scripts use (needs /tmp/llm-assets from scripts/setup_assets.sh).
+# Regenerate every reference artifact the comparison scripts use (needs $LLM_ASSETS, default /tmp/llm-assets, from scripts/setup_assets.sh).
 #   tools/ref/make_refs.sh [gen|tok|hf|logits|baseline|all]
 # Outputs:  results/ref/gen_<model>.jsonl (+ .meta.json)  llama.cpp greedy references (committed: small golden files)
-#           /tmp/llm-assets/ref/tok_*.json{,l}, hf_tok_*.json{,l}, hf_logits_*_*.npy, llama_logits_*_*.npy, llama_logits_n1_*_*.npy (not committed)
+#           $LLM_ASSETS/ref/tok_*.json{,l}, hf_tok_*.json{,l}, hf_logits_*_*.npy, llama_logits_*_*.npy, llama_logits_n1_*_*.npy (not committed)
 # Heavy CPU: everything runs under nice -n 19 / 2 threads by default (llama.cpp results do not depend on the thread count - verified,
 # see docs/CLI_CONTRACT.md - but bench timing does, so never run this during a benchmark).
 set -euo pipefail
-[ -d /tmp/venv/bin ] && export PATH="/tmp/venv/bin:$PATH"
+[ -n "${LLM_EXTRA_PATH:-}" ] && export PATH="$LLM_EXTRA_PATH:$PATH"
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-A="${ASSETS_ROOT:-/tmp/llm-assets}"
+A="${LLM_ASSETS:-${ASSETS_ROOT:-/tmp/llm-assets}}"
 T="${REF_THREADS:-2}"
 BUILD="$A/build_ref"
 PY="$A/venv/bin/python"

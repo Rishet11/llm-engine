@@ -36,7 +36,7 @@ import sys
 import time
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ASSETS = os.environ.get("ASSETS_ROOT", "/tmp/llm-assets")
+ASSETS = os.environ.get("LLM_ASSETS") or os.environ.get("ASSETS_ROOT") or "/tmp/llm-assets"   # see scripts/setup_assets.sh
 LLAMA_BENCH = os.path.join(ASSETS, "llama.cpp/build/bin/llama-bench")
 MODELS_DIR = os.path.join(ASSETS, "models")
 RESULTS = os.path.join(REPO, "results")
@@ -78,14 +78,7 @@ def foreign_load(duration=2.0):
     return (b1 - b0) / dt, (s1 - s0) / dt           # busy fraction of all CPUs, steal fraction
 
 
-OTHER_LOCK = "/tmp/ownbench/BENCH_RUNNING"        # the core agent marks its own timing runs with this file
-
-
 def wait_idle(thresh, timeout=90):
-    # someone else is timing something (core agent's lock file): never overlap with it (give up after 30 min)
-    dl = time.time() + 1800
-    while os.path.exists(OTHER_LOCK) and time.time() < dl:
-        time.sleep(3.0)
     t0 = time.time()
     quiet = 0
     last = None
@@ -255,18 +248,13 @@ def cmd_run(a):
 
     total = sum(len(order_for(t)) for (_, _, t) in configs)
     k = 0
-    lock = os.path.join(ASSETS, "BENCH_RUNNING")
-    with open(lock, "w") as f:
-        f.write(f"run_bench.py pid {os.getpid()} started {time.strftime('%F %T')}; {total} invocations; please keep the CPU free\n")
-    import atexit
-    import signal
-
-    def cleanup(*_):
-        if os.path.exists(lock):
-            os.remove(lock)
-    atexit.register(cleanup)
-    for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
-        signal.signal(sig, lambda *_: (cleanup(), os._exit(143)))
+    if a.lock_file:
+        # serialise with other heavy jobs on the machine: an exclusive flock(2) held for the whole run (released at exit). Do not
+        # combine with an external `flock <same file> run_bench.py ...`, which would block on itself.
+        import fcntl
+        lock_fh = open(a.lock_file, "a")
+        print(f"waiting for {a.lock_file} ...", flush=True)
+        fcntl.flock(lock_fh, fcntl.LOCK_EX)
     for (fam, q, t) in configs:
         path = model_path(fam, q)
         if not os.path.exists(path):
@@ -482,6 +470,9 @@ def main():
                    help="max foreign CPU fraction (of the whole VM) to start/accept/keep a run; default max(0.04, (ncpu - threads - 0.5)/ncpu), "
                         "i.e. 4%% with all CPUs in use, 44%% with 4 threads. This VM is shared with other projects' jobs and is "
                         "never fully idle (measured minimum 6%%, median ~20%% foreign load)")
+    r.add_argument("--lock-file", default=os.environ.get("LLM_BENCH_LOCK"),
+                   help="take an exclusive flock on this file for the duration of the run (default: $LLM_BENCH_LOCK, none). "
+                        "Alternative: wrap the whole command in `flock FILE ...`")
     r.add_argument("--retries", type=int, default=3)
     r.add_argument("--max-aborts", type=int, default=6, help="give up on an invocation after this many aborted attempts (this process)")
     r.set_defaults(fn=cmd_run)

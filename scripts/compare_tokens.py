@@ -3,13 +3,13 @@
 
 Generation mode (default):  compare `llm generate` JSON lines against a llama_ref `gen` file.
     compare_tokens.py --ref results/ref/gen_qwen2.5-0.5b-instruct-q8_0.jsonl --ours ours.jsonl
-    compare_tokens.py --engine build/llm --model /tmp/llm-assets/models/qwen2.5-0.5b-instruct-q8_0.gguf -t 8
+    compare_tokens.py --engine build/llm --model $LLM_ASSETS/models/qwen2.5-0.5b-instruct-q8_0.gguf -t 8
         (runs `llm generate ... --json` itself; --ref defaults to results/ref/gen_<model stem>.jsonl)
 
 Tokenize mode:  compare whole-text tokenization ({"ids":[...]}) or per-prompt JSON lines ({"prompt_idx","prompt_ids"}).
     compare_tokens.py --mode tokenize --ref ref_ids.json --ours our_ids.json
-    compare_tokens.py --mode tokenize --engine build/llm --model M.gguf --file /tmp/llm-assets/data/wiki.test.raw \
-                      --ref /tmp/llm-assets/ref/tok_wiki_<family>.json [--no-parse-special]
+    compare_tokens.py --mode tokenize --engine build/llm --model M.gguf --file $LLM_ASSETS/data/wiki.test.raw \
+                      --ref $LLM_ASSETS/ref/tok_wiki_<family>.json [--no-parse-special]
 
 Per prompt it reports: prompt-token match; for generation the number of matching tokens, the first divergence, the
 reference top-1/top-2 logit gap at that step and a classification (MISMATCH, or NEAR-TIE when the reference gap is below

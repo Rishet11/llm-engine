@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Print /tmp/llm-assets/ASSETS.md (markdown) to stdout: paths, versions, hashes.
+"""Print $LLM_ASSETS/ASSETS.md (markdown) to stdout: paths, versions, hashes.
 
-Environment: ASSETS_ROOT, LLAMA_CPP_TAG, LLAMA_CPP_COMMIT, QWEN_REPO, QWEN_REV, LLAMA_REPO, LLAMA_REV
-(set by scripts/setup_assets.sh).  Hashes are cached in $ASSETS_ROOT/.hashcache.json keyed by (path,size,mtime).
+Environment: LLM_ASSETS (alias ASSETS_ROOT; default /tmp/llm-assets), LLAMA_CPP_TAG, LLAMA_CPP_COMMIT, QWEN_REPO, QWEN_REV, LLAMA_REPO, LLAMA_REV
+(set by scripts/setup_assets.sh).  Hashes are cached in $LLM_ASSETS/.hashcache.json keyed by (path,size,mtime).
 """
 import hashlib
 import importlib.metadata as md
@@ -13,8 +13,9 @@ import re
 import subprocess
 import sys
 
-os.environ["PATH"] = "/tmp/venv/bin:" + os.environ.get("PATH", "")
-ROOT = os.environ.get("ASSETS_ROOT", "/tmp/llm-assets")
+if os.environ.get("LLM_EXTRA_PATH"):                        # directory with cmake/ninja when they are not on PATH
+    os.environ["PATH"] = os.environ["LLM_EXTRA_PATH"] + os.pathsep + os.environ.get("PATH", "")
+ROOT = os.environ.get("LLM_ASSETS") or os.environ.get("ASSETS_ROOT") or "/tmp/llm-assets"
 E = os.environ.get
 cache_path = os.path.join(ROOT, ".hashcache.json")
 cache = json.load(open(cache_path)) if os.path.exists(cache_path) else {}

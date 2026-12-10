@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Tokenize the 20 prompts and a large text file with the HF tokenizers of the original checkpoints.
 
-    hf_tokenize.py --model-dir /tmp/llm-assets/hf/Llama-3.2-1B-Instruct --family llama \
-                   --prompts prompts/prompts20.txt --file /tmp/llm-assets/data/wiki.test.raw --out-dir /tmp/llm-assets/ref
+    hf_tokenize.py --model-dir $LLM_ASSETS/hf/Llama-3.2-1B-Instruct --family llama \
+                   --prompts prompts/prompts20.txt --file $LLM_ASSETS/data/wiki.test.raw --out-dir $LLM_ASSETS/ref
 
 Writes <out-dir>/hf_tok_prompts_<family>.jsonl ({"prompt_idx","prompt_ids"}) and
 <out-dir>/hf_tok_file_<family>.json ({"ids":[...]}), in the formats scripts/compare_tokens.py --mode tokenize reads.

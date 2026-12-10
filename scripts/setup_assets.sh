@@ -2,9 +2,10 @@
 # Reproducible setup of everything the reference tooling needs. Nothing here is ever committed to the repo.
 #
 #   scripts/setup_assets.sh            # idempotent: skips steps whose outputs already exist
-#   ASSETS_ROOT=/tmp/llm-assets scripts/setup_assets.sh
+#   LLM_ASSETS=/some/dir scripts/setup_assets.sh      # default /tmp/llm-assets (ASSETS_ROOT is accepted as an alias)
+#   LLM_EXTRA_PATH=/dir/with/cmake-and-ninja scripts/setup_assets.sh      # only if cmake/ninja are not on PATH
 #
-# Produces under $ASSETS_ROOT:
+# Produces under $LLM_ASSETS:
 #   venv/                 python venv (CPU torch, transformers, gguf-py, ...)           -> READY_venv
 #   llama.cpp/            pinned checkout + CPU-only Release build in build/            -> READY_llamacpp
 #   hf/<model>/           HF safetensors checkpoints (pinned revisions)
@@ -14,10 +15,9 @@
 #   ASSETS.md             paths, versions, hashes
 set -euo pipefail
 
-# cmake/ninja live in a pip venv on this VM
-[ -d /tmp/venv/bin ] && export PATH="/tmp/venv/bin:$PATH"
+[ -n "${LLM_EXTRA_PATH:-}" ] && export PATH="$LLM_EXTRA_PATH:$PATH"
 
-ROOT="${ASSETS_ROOT:-/tmp/llm-assets}"
+ROOT="${LLM_ASSETS:-${ASSETS_ROOT:-/tmp/llm-assets}}"
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 JOBS="${JOBS:-$(nproc)}"
 
@@ -167,7 +167,7 @@ open(sys.argv[2], 'wb').write(''.join(r if r != '' else ' \n' for r in rows).enc
 # ---- 6. ASSETS.md ---------------------------------------------------------------------------------------------
 write_assets_md() {
   log "ASSETS.md"
-  ASSETS_ROOT="$ROOT" LLAMA_CPP_TAG="$LLAMA_CPP_TAG" LLAMA_CPP_COMMIT="$LLAMA_CPP_COMMIT" \
+  LLM_ASSETS="$ROOT" LLAMA_CPP_TAG="$LLAMA_CPP_TAG" LLAMA_CPP_COMMIT="$LLAMA_CPP_COMMIT" \
   QWEN_REPO="$QWEN_REPO" QWEN_REV="$QWEN_REV" LLAMA_REPO="$LLAMA_REPO" LLAMA_REV="$LLAMA_REV" \
     "$PY" -I "$REPO_DIR/scripts/assets_report.py" > "$ROOT/ASSETS.md"
 }

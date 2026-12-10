@@ -22,7 +22,7 @@ import sys
 import time
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ASSETS = os.environ.get("ASSETS_ROOT", "/tmp/llm-assets")
+ASSETS = os.environ.get("LLM_ASSETS") or os.environ.get("ASSETS_ROOT") or "/tmp/llm-assets"
 LLAMA_PPL = os.path.join(ASSETS, "llama.cpp/build/bin/llama-perplexity")
 WIKI = os.path.join(ASSETS, "data/wiki.test.raw")
 MODELS_DIR = os.path.join(ASSETS, "models")

@@ -2,7 +2,7 @@
 """Compare engine logits (.npy float32 [n_tokens, n_vocab]) against a reference .npy (HF fp32 or llama.cpp).
 
     compare_logits.py --ours ours.npy --ref ref.npy [--quant q8_0 | --tol 0.05]
-    compare_logits.py --engine build/llm --model M.gguf --ref-dir /tmp/llm-assets/ref --family qwen --idx 0,5,12 --quant f32
+    compare_logits.py --engine build/llm --model M.gguf --ref-dir $LLM_ASSETS/ref --family qwen --idx 0,5,12 --quant f32
 
 With --engine the script runs `llm logits --model M --prompts P --idx i --out tmp.npy` per index and compares against
 `<ref-dir>/hf_logits_<family>_<idx>.npy` (written by tools/ref/hf_logits.py) or `--ref-kind llama` for
@@ -80,7 +80,7 @@ def main():
     ap.add_argument("--model")
     ap.add_argument("--prompts", default=os.path.join(REPO, "prompts", "prompts20.txt"))
     ap.add_argument("--idx", default="all", help="comma list or 'all' (0-19)")
-    ap.add_argument("--ref-dir", default="/tmp/llm-assets/ref")
+    ap.add_argument("--ref-dir", default=os.path.join(os.environ.get("LLM_ASSETS") or os.environ.get("ASSETS_ROOT") or "/tmp/llm-assets", "ref"), help="default: $LLM_ASSETS/ref")
     ap.add_argument("--family", choices=["qwen", "llama"], help="selects hf_logits_<family>_<idx>.npy")
     ap.add_argument("--ref-kind", choices=["hf", "llama", "llama1"], default="hf",
                     help="hf = HuggingFace float32; llama = llama.cpp, whole prompt in one ubatch (batched GEMM paths); "

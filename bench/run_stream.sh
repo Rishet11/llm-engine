@@ -4,9 +4,9 @@
 # kept; "read" = static schedule, "read_dyn" = dynamic 1 MiB chunks (robust to a descheduled thread); the roofline uses the
 # larger of the two.   usage: bench/run_stream.sh [--iters N] [--mb M] [...]     env: PASSES=3
 set -euo pipefail
-[ -d /tmp/venv/bin ] && export PATH="/tmp/venv/bin:$PATH"
+[ -n "${LLM_EXTRA_PATH:-}" ] && export PATH="$LLM_EXTRA_PATH:$PATH"
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-B="${STREAM_BUILD_DIR:-/tmp/llm-assets/build_stream}"
+B="${STREAM_BUILD_DIR:-${LLM_ASSETS:-${ASSETS_ROOT:-/tmp/llm-assets}}/build_stream}"
 PASSES="${PASSES:-3}"
 cmake -S "$REPO/bench/stream" -B "$B" -G Ninja -DCMAKE_BUILD_TYPE=Release >/dev/null
 ninja -C "$B" >/dev/null

@@ -1,19 +1,19 @@
 # Engine CLI contract and reference semantics
 
-Binary: `build/llm` (implemented by the core engine). Everything here is consumed by
+Binary: `build/llm` (built from `src/` and `apps/`). Everything here is consumed by
 `scripts/compare_tokens.py`, `scripts/compare_logits.py`, `bench/run_bench.py`,
 `bench/perplexity.py`. The reference side is llama.cpp **v1.1.1**
 (commit `1579b02545274244eb159d204218d8dfab37baf0`), built CPU-only at
-`/tmp/llm-assets/llama.cpp/build` (see `scripts/setup_assets.sh`, `/tmp/llm-assets/ASSETS.md`).
+`$LLM_ASSETS/llama.cpp/build` (default `LLM_ASSETS=/tmp/llm-assets`; see `scripts/setup_assets.sh`, `$LLM_ASSETS/ASSETS.md`).
 
 Machine for every number: AMD EPYC 7003 (Milan) cloud VM, 8 vCPU, AVX2/FMA/F16C (no AVX-512), 15 GB RAM, no GPU.
 SIMD target is AVX2 (not NEON); Metal is not part of the project.
 
 ## Changes
 
-(Newest first. The core agent should re-read this section whenever the file changes.)
+(Newest first.)
 
-* **v2** - semantics pinned from reading llama.cpp v1.1.1 sources and advisor review:
+* **v2** - semantics pinned from reading llama.cpp v1.1.1 sources and review:
   * Token-match test (`generate`): the **prompt is evaluated one token at a time** (n_batch = n_ubatch = 1) in both
     `llama_ref` and `llm generate`. Reason: in llama.cpp `mul_mat` with n >= 2 columns goes through llamafile
     sgemm / tinyBLAS (and, for Q4_0, the repacked 8x8 GEMM kernels), whereas n = 1 goes through the `vec_dot`
@@ -68,8 +68,9 @@ SIMD target is AVX2 (not NEON); Metal is not part of the project.
     llama.cpp force-types as CONTROL ("control-looking token" warning, so `</s>` in a prompt would parse as one special token);
     none of the prompts contain `</s>`.
   * Shared machine: benchmarks need all 8 vCPUs; OpenMP-style spin barriers collapse (10-50x slowdowns) when two 8-thread
-    processes overlap. While `/tmp/llm-assets/BENCH_RUNNING` exists the harness is measuring; please do not start CPU-heavy
-    work (parallel builds, test suites, 8-thread runs) until it disappears, or run it under `nice -n 19` with at most 2 threads.
+    processes overlap. Run only one CPU-heavy job at a time (benchmarks, builds, test suites, 8-thread runs), for example by
+    wrapping each in `flock <lock file> <command>`; `bench/run_bench.py run --lock-file FILE` (or `$LLM_BENCH_LOCK`) takes that
+    flock itself.
 
 * **v1** - initial contract.
 
@@ -154,7 +155,7 @@ llm tokenize --model M.gguf --prompts F [--no-bos]
 ```
 
 `--no-bos` suppresses the BOS even if the GGUF asks for it. Used to diff the engine tokenizer against llama.cpp
-(`tools/ref/llama_ref tokfile`) and against HF tokenizers (`tools/ref/hf_tokenize.py`) on `/tmp/llm-assets/data/wiki.test.raw`
+(`tools/ref/llama_ref tokfile`) and against HF tokenizers (`tools/ref/hf_tokenize.py`) on `$LLM_ASSETS/data/wiki.test.raw`
 (1,290,590 bytes) and the 20 prompts.
 
 ## 4. `llm logits`
