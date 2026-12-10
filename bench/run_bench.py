@@ -222,6 +222,8 @@ def cmd_run(a):
         engines = [e for e in engines if e != "ours"]
     prev = {}
     for r in load_raw(a.tag):
+        if not r["results"]:
+            continue                                        # aborted attempts do not count against the retry budget
         k0 = (r["engine"], r["family"], r["quant"], r["threads"], r["fa"], r["round"])
         prev.setdefault(k0, []).append(r)
     # finished = one clean attempt, or all attempts used up (the least-disturbed attempt is chosen at report time)
@@ -262,16 +264,20 @@ def cmd_run(a):
             if key in done:
                 print(f"[{k}/{total}] skip (done) {key}")
                 continue
-            thr = a.idle_thresh if a.idle_thresh is not None else 0.15 + 0.04 * max(0, (os.cpu_count() or 8) - t)
-            for attempt in range(len(prev.get(key, [])), a.retries + 1):
+            # tolerated foreign load (fraction of the VM): the benchmark's threads are unaffected as long as at least t+0.5
+            # CPUs worth of capacity are free; with all CPUs in use even a third of a CPU taken by another process hurts
+            ncpu = os.cpu_count() or 8
+            thr = a.idle_thresh if a.idle_thresh is not None else max(0.04, (ncpu - t - 0.5) / ncpu)
+            attempt, aborts = len(prev.get(key, [])), 0
+            while attempt <= a.retries and aborts <= a.max_aborts:
                 ok, idle = wait_idle(thr)
                 print(f"[{k}/{total}] {eng} {fam}-{q} t={t} fa={fa} round={rnd} attempt={attempt} (idle pre-check {idle:.3f})",
                       flush=True)
                 try:
                     if eng == "llama":
-                        res, noise, cmd = run_llama_bench(path, t, fa, a.reps, 0.6 * thr)
+                        res, noise, cmd = run_llama_bench(path, t, fa, a.reps, thr)
                     else:
-                        res, noise, cmd = run_ours(llm, path, t, a.reps, 0.6 * thr)
+                        res, noise, cmd = run_ours(llm, path, t, a.reps, thr)
                 except RuntimeError as e:
                     print("  ERROR:", e, file=sys.stderr)
                     break
@@ -281,11 +287,12 @@ def cmd_run(a):
                     with open(raw_path(a.tag), "a") as f:
                         f.write(json.dumps(rec) + "\n")
                     print(f"  ABORTED: {noise['aborted']}; waiting for a quieter machine", flush=True)
+                    aborts += 1
                     wait_idle(thr, timeout=300)
                     continue
                 cv = max(statistics.stdev(v) / statistics.mean(v) for v in res.values() if len(v) > 1)
                 noise["cv"] = round(cv, 3)
-                noisy = (noise["foreign_cpu"] > thr or noise["steal"] > 0.03 or noise["foreign_p90"] > 2 * thr or cv > 0.10)
+                noisy = (noise["foreign_cpu"] > thr or noise["steal"] > 0.03 or noise["foreign_p90"] > 1.5 * thr or cv > 0.10)
                 final = True                                  # selection among attempts happens in `report`
                 rec = dict(tag=a.tag, engine=eng, family=fam, quant=q, threads=t, fa=fa, round=rnd, cmd=cmd, noisy=noisy,
                            final=final, attempt=attempt, ts=time.strftime("%Y-%m-%dT%H:%M:%S"), results=res, **noise)
@@ -294,6 +301,7 @@ def cmd_run(a):
                 print(f"  pp512 {statistics.mean(res['pp512']):.1f} t/s, tg128 {statistics.mean(res['tg128']):.2f} t/s; "
                       f"foreign mean/p90/max={noise['foreign_cpu']:.3f}/{noise['foreign_p90']:.3f}/{noise['foreign_max']:.3f} "
                       f"steal={noise['steal']:.3f} cv={cv:.3f} noisy={noisy}", flush=True)
+                attempt += 1
                 if not noisy:
                     break
     print("raw results in", raw_path(a.tag))
@@ -454,10 +462,11 @@ def main():
     r.add_argument("--llm", default=os.path.join(REPO, "build", "llm"))
     r.add_argument("--tag", default="main", help="result set name; raw file results/raw/bench_raw_<tag>.jsonl, outputs results/bench[_<tag>].*")
     r.add_argument("--idle-thresh", type=float, default=None,
-                   help="max foreign CPU fraction (of the whole VM) to start/accept a run; default 0.15 + 0.04*(ncpu - threads). "
-                        "This VM is shared with other projects' jobs and is never fully idle (measured minimum 6%%, median ~20%% "
-                        "foreign load), so a stricter default would never be met")
+                   help="max foreign CPU fraction (of the whole VM) to start/accept/keep a run; default max(0.04, (ncpu - threads - 0.5)/ncpu), "
+                        "i.e. 4%% with all CPUs in use, 44%% with 4 threads. This VM is shared with other projects' jobs and is "
+                        "never fully idle (measured minimum 6%%, median ~20%% foreign load)")
     r.add_argument("--retries", type=int, default=3)
+    r.add_argument("--max-aborts", type=int, default=6, help="give up on an invocation after this many aborted attempts (this process)")
     r.set_defaults(fn=cmd_run)
     p = sub.add_parser("report")
     p.add_argument("--tag", default="main")
