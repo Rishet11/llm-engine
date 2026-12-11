@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Render the README "Benchmarks vs llama.cpp" section and the headline bullet from the committed result files (measured numbers only).
+"""Render the "Benchmarks vs llama.cpp" section and the README headline table from the committed result files (measured numbers only).
 
-    readme_section.py            print the section (and the headline bullet after a line of dashes)
-    readme_section.py --write    splice both into README.md: the section between the BENCH-SECTION markers (first run: replaces the
-                                 old "## Performance" section, or appends if there is none), the headline bullet between the
-                                 BENCH-HEADLINE markers in the introduction
+    readme_section.py            print the section (and the headline table after a line of dashes)
+    readme_section.py --write    splice the section into docs/BENCHMARKS.md between the BENCH-SECTION markers and the headline
+                                 table into README.md between the BENCH-HEADLINE markers
+    readme_section.py --summary  print the one-paragraph summary line (not written to any file)
 
 Inputs: results/bench.csv + bench_meta.json (run_bench.py), results/perplexity.csv, results/verification.json
 (scripts/verify_engine.py). Nothing here is typed in by hand: every number comes from those files.
@@ -201,25 +201,29 @@ def section():
     ppl_bound = math.ceil(worst * 100 * 10 - 1e-9) / 10
 
     F8 = ", the fastest setting for every row" if st["fast8"] else ""
-    head_tokens = (f"* greedy decoding is **token-for-token identical** to llama.cpp on {tot_ok}/{tot} prompts (20 prompts x 32 tokens, every model x "
-                   f"quantisation tested: F32, F16, Q8_0, Q4_0) **when llama.cpp is evaluated token by token (one-token batches), flash attention off, "
-                   f"f16 KV cache** and the engine's prompt is evaluated token by token too (`-b 1`). llama.cpp's own batched prompt evaluation sums in a "
-                   f"different order and disagrees with its token-by-token path in top-1 on some positions (up to {worst_flip} of {worst_flip_n}, "
-                   f"{worst_flip_name}), so identity with that path is not claimed. `llm generate --prompt` evaluates the prompt in batches by default, "
-                   f"which is not the bit-verified path for F32/F16 (use `-b 1`);")
     # one statement of what "bit-identical" means, used here and in the logits section: Q8_0/Q4_0, n=1 path, f16 KV cache, every position
     bit_scope = (f"llama.cpp's token-by-token (n=1) path with an f16 KV cache: max-abs difference 0.0 on all {npos['qwen']} (Qwen) and "
                  f"{npos['llama']} (Llama) positions of the 20 prompts")
-    head_bit = (f"* Q8_0 and Q4_0 logits are **bit-identical** to {bit_scope}; F32/F16 logits are not: the engine's batched kernels (the default for `llm logits`) differ from that path by up to {dev_f:.2f} max-abs, "
-                f"about as far as llama.cpp's own batched path is from it;" if exact0 else
-                "* Q8_0 and Q4_0 logits are NOT bit-identical to llama.cpp's n=1 path (see the logit table);")
-    head_hf = (f"* F32 logits are within {sci(hf_worst)} of HuggingFace fp32 (max-abs over all positions of the 20 prompts, F32 weights, f32 KV cache);")
-    head_tp = (f"* throughput relative to llama.cpp (interleaved runs, better of `-fa 0`/`-fa 1`, same thread count, "
-            f"AMD EPYC 7003 cloud VM, 8 vCPU): decode **{rng(st['tg8'])} at 8 threads{F8} (slower than llama.cpp in "
-            f"{st['n_slower_tg8']} of {n_t} rows)**, up to {max(x[0] for x in st['tg12']):.2f}x at 1-2 threads; prompt processing "
-            f"{rng(st['pp8_dense'])} for {'/'.join(qname(q) for q in QS if q != 'q4_0')} and {rng(st['pp8_q4'])} for Q4_0 at 8 threads; "
-            f"WikiText-2 perplexity within {ppl_bound:g}% of llama.cpp. Details and caveats in *Benchmarks vs llama.cpp* below.")
-    head = "\n".join([head_tokens, head_bit, head_hf, head_tp])
+    # headline table for README.md: the claims of this section in one line each, every scope kept next to its claim
+    n_ppl = sum(1 for m, _ in FAM for q in QUANTS_ALL if pm.get(("llama.cpp", m, q)) and pm.get(("ours", m, q)))
+    dense = "/".join(qname(q) for q in QS if q != "q4_0")
+    rows = [
+        ("Greedy output vs llama.cpp",
+         f"**token-identical on {tot_ok}/{tot} prompts** (llama.cpp evaluated token by token, flash attention off, f16 KV cache; "
+         f"the engine's prompt also token by token, `-b 1`). Not claimed against llama.cpp's batched path, which disagrees with its own "
+         f"token-by-token path in top-1 on up to {worst_flip} of {worst_flip_n} positions ({worst_flip_name})"),
+        ("Q8_0 / Q4_0 logits vs llama.cpp",
+         (f"**bit-identical** to {bit_scope}. F32/F16 are not: the engine's batched kernels differ from that path by up to {dev_f:.2f} "
+          f"max-abs, about as far as llama.cpp's own batched path is from it") if exact0 else "**NOT bit-identical** to llama.cpp's n=1 path (see the logit table)"),
+        ("F32 logits vs HuggingFace fp32", f"**within {sci(hf_worst)}** (max-abs over every position of the 20 prompts, f32 KV cache)"),
+        ("Decode (tg128) vs llama.cpp",
+         f"**{rng(st['tg8'])} at 8 threads**{F8} (slower in {st['n_slower_tg8']} of {n_t} rows); up to {max(x[0] for x in st['tg12']):.2f}x at 1-2 threads"),
+        ("Prompt processing (pp512) vs llama.cpp, 8 threads", f"**{rng(st['pp8_dense'])}** for {dense}, **{rng(st['pp8_q4'])}** for Q4_0"),
+        ("WikiText-2 perplexity vs llama.cpp", f"**within {ppl_bound:g}%** (all {n_ppl} model x quantisation rows)"),
+    ]
+    head = "\n".join(["|  | Result |", "| :--- | :--- |"] + [f"| {k} | {v} |" for k, v in rows] + [
+        "", f"Machine: {meta['machine']} (AVX2, no GPU). Throughput ratios are against the better of llama.cpp's `-fa 0` and `-fa 1` "
+        "at the same thread count, from interleaved runs."])
 
     L = ["## Benchmarks vs llama.cpp", "",
          f"All numbers in this section were measured on one machine, labelled **{meta['machine']}** ({meta['cpu']}, AVX2/FMA/F16C, no AVX-512, "
@@ -263,8 +267,8 @@ def section():
           f"(Q4_0 {rng(st['pp_q4_all'])}, the others {rng(st['pp_dense_all'])}). "
           "Differences of a few percent are inside the run-to-run spread on this shared VM (see the ± columns); the 8-thread points typically have the largest spread. "
           f"Weakest points: tg128 {weak(d, QS, 'tg128')}; pp512 {weak(d, QS, 'pp512')}.",
-          "", "![tg128](results/bench_tg128.png)", "", "![pp512](results/bench_pp512.png)", "",
-          "![tg128 scaling](results/bench_scaling_tg128.png)", "", "![pp512 scaling](results/bench_scaling_pp512.png)", ""]
+          "", "![tg128](../results/bench_tg128.png)", "", "![pp512](../results/bench_pp512.png)", "",
+          "![tg128 scaling](../results/bench_scaling_tg128.png)", "", "![pp512 scaling](../results/bench_scaling_pp512.png)", ""]
 
     # perplexity
     L += ["### Perplexity (WikiText-2 raw test, first 40 chunks of 512 tokens, 10,200 scored tokens)", "",
@@ -333,40 +337,42 @@ def section():
     L += ["", "Reproduce: `scripts/verify_engine.py` (writes `results/verification.md`), `bench/perplexity.py`, `bench/run_bench.py run && bench/run_bench.py report`; "
           "unit tests in release, ASan/UBSan and scalar builds: `scripts/run_test_matrix.sh` (logs in `results/tests/`).", ""]
 
-    # resume line
-    L += ["### Summary line (from the numbers above)", "",
+    # one-paragraph summary of the numbers above (printed by --summary, not written to any file)
+    summary = (
           f"> Built a CPU LLM inference engine from scratch in C++17 (GGUF loader, byte-level BPE tokenizer, AVX2 kernels for F32/F16/Q8_0/Q4_0, "
           f"Llama-3.2 and Qwen2.5): greedy output identical to llama.cpp (token-by-token evaluation, flash attention off) on {tot_ok}/{tot} prompts across 8 "
           f"model/quantisation combinations, "
           f"WikiText-2 perplexity within {ppl_bound:g}% of llama.cpp, decode throughput {rng(st['tg8'])} of llama.cpp at 8 threads "
           f"(up to {max(x[0] for x in st['tg12']):.2f}x at 1-2 threads); prompt processing {rng(st['pp8_dense'])} for "
-          f"{'/'.join(qname(q) for q in QS if q != 'q4_0')} and {rng(st['pp8_q4'])} for Q4_0 at 8 threads; measured on an 8-vCPU AMD EPYC cloud VM.", ""]
-    return "\n".join(L), head
+          f"{'/'.join(qname(q) for q in QS if q != 'q4_0')} and {rng(st['pp8_q4'])} for Q4_0 at 8 threads; measured on an 8-vCPU AMD EPYC cloud VM.")
+    return "\n".join(L), head, summary
 
 
 def main():
-    txt, head = section()
+    txt, head, summary = section()
+    if "--summary" in sys.argv:
+        print(summary)
+        return
     if "--write" not in sys.argv:
         print(txt)
         print("-" * 40)
         print(head)
         return
-    p = os.path.join(REPO, "README.md")
-    s = open(p).read()
-    block = BEGIN + "\n\n" + txt + "\n" + END + "\n"
-    if BEGIN in s:
-        a, b = s.index(BEGIN), s.index(END) + len(END) + 1
-        s = s[:a] + block + s[b:]
-    elif "\n## Performance\n" in s and "\n## Profiling" in s:
-        # first run: replace the development-time (non-interleaved) performance section by the interleaved results
-        a, b = s.index("\n## Performance\n") + 1, s.index("\n## Profiling") + 1
-        s = s[:a] + block + "\n" + s[b:]
-    else:
-        s = s.rstrip("\n") + "\n\n" + block
-    if HBEGIN in s:
-        a, b = s.index(HBEGIN), s.index(HEND)
-        s = s[:a] + HBEGIN + "\n" + head + "\n" + s[b:]
-    open(p, "w").write(s)
+    # the full section lives in docs/BENCHMARKS.md, the headline table stays in README.md
+    bp = os.path.join(REPO, "docs", "BENCHMARKS.md")
+    rp = os.path.join(REPO, "README.md")
+    b_s, r_s = open(bp).read(), open(rp).read()
+    for name, text, markers in (("docs/BENCHMARKS.md", b_s, (BEGIN, END)), ("README.md", r_s, (HBEGIN, HEND))):
+        for mk in markers:
+            if mk not in text:
+                sys.exit(f"{name}: marker {mk} not found, nothing written")
+    a, b = b_s.index(BEGIN), b_s.index(END) + len(END)
+    b_s = b_s[:a] + BEGIN + "\n\n" + txt + "\n" + END + b_s[b:]
+    a, b = r_s.index(HBEGIN), r_s.index(HEND)
+    r_s = r_s[:a] + HBEGIN + "\n" + head + "\n" + r_s[b:]
+    open(bp, "w").write(b_s)
+    open(rp, "w").write(r_s)
+    print("updated docs/BENCHMARKS.md (section) and README.md (headline)")
 
 
 if __name__ == "__main__":
