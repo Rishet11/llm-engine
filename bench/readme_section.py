@@ -154,6 +154,9 @@ def section():
               f"{'Qwen2.5-0.5B' if k.startswith('qwen') else 'Llama-3.2-1B'} {qname(k.split('-', 1)[1])}")
              for k, x in ver["logits"].items() if "diag_llama_n1_vs_batched" in x]
     worst_flip, worst_flip_n, worst_flip_name = max(flips)
+    exact0 = all(ver["logits"][f"{fam}-{q}"]["llama_n1_kv_f16"]["worst_max_abs"] == 0.0 for fam in ("qwen", "llama") for q in ("q8_0", "q4_0"))
+    npos = {fam: ver["logits"][f"{fam}-q8_0"]["llama_n1_kv_f16"]["n_pos"] for fam in ("qwen", "llama")}
+    dev_f = max(ver["logits"][f"{fam}-{q}"]["llama_n1_kv_f16"]["worst_max_abs"] for fam in ("qwen", "llama") for q in ("f32", "f16"))
     hf_worst = max(x["hf_kv_f32"]["worst_max_abs"] for k, x in ver["logits"].items() if k.endswith("-f32") and "hf_kv_f32" in x)
 
     # perplexity: relative difference per row, worst case rounded UP to the next 0.1 % (0.0947 % -> 0.1 %)
@@ -175,13 +178,19 @@ def section():
                    f"different order and disagrees with its token-by-token path in top-1 on some positions (up to {worst_flip} of {worst_flip_n}, "
                    f"{worst_flip_name}), so identity with that path is not claimed. `llm generate --prompt` evaluates the prompt in batches by default, "
                    f"which is not the bit-verified path for F32/F16 (use `-b 1`);")
+    # one statement of what "bit-identical" means, used here and in the logits section: Q8_0/Q4_0, n=1 path, f16 KV cache, every position
+    bit_scope = (f"llama.cpp's token-by-token (n=1) path with an f16 KV cache: max-abs difference 0.0 on all {npos['qwen']} (Qwen) and "
+                 f"{npos['llama']} (Llama) positions of the 20 prompts")
+    head_bit = (f"* Q8_0 and Q4_0 logits are **bit-identical** to {bit_scope}; F32/F16 logits are not: the engine's batched kernels (the default for `llm logits`) differ from that path by up to {dev_f:.2f} max-abs, "
+                f"about as far as llama.cpp's own batched path is from it;" if exact0 else
+                "* Q8_0 and Q4_0 logits are NOT bit-identical to llama.cpp's n=1 path (see the logit table);")
     head_hf = (f"* F32 logits are within {sci(hf_worst)} of HuggingFace fp32 (max-abs over all positions of the 20 prompts, F32 weights, f32 KV cache);")
     head_tp = (f"* throughput relative to llama.cpp (interleaved runs, better of `-fa 0`/`-fa 1`, same thread count, "
             f"AMD EPYC 7003 cloud VM, 8 vCPU): decode **{rng(st['tg8'])} at 8 threads{F8} (slower than llama.cpp in "
             f"{st['n_slower_tg8']} of {n_t} rows)**, up to {max(x[0] for x in st['tg12']):.2f}x at 1-2 threads; prompt processing "
             f"{rng(st['pp8_dense'])} for {'/'.join(qname(q) for q in QS if q != 'q4_0')} and {rng(st['pp8_q4'])} for Q4_0 at 8 threads; "
             f"WikiText-2 perplexity within {ppl_bound:g}% of llama.cpp. Details and caveats in *Benchmarks vs llama.cpp* below.")
-    head = "\n".join([head_tokens, head_hf, head_tp])
+    head = "\n".join([head_tokens, head_bit, head_hf, head_tp])
 
     L = ["## Benchmarks vs llama.cpp", "",
          f"All numbers in this section were measured on one machine, labelled **{meta['machine']}** ({meta['cpu']}, AVX2/FMA/F16C, no AVX-512, "
@@ -279,9 +288,11 @@ def section():
                      f"{a.get('top1_agree', 0)}/{a.get('n_pos', 0)} | {fl.get('worst_max_abs', float('nan')):.2e} | "
                      f"{fl.get('top1_agree', 0)}/{fl.get('n_pos', 0)} | "
                      + (f"{h['worst_max_abs']:.2e} |" if h else "- (format error dominates) |"))
-    L += ["", "Q8_0 and Q4_0 logits are **bit-identical** to llama.cpp's n=1 path on every position; for F32/F16 the engine sums in a different order "
+    L += ["", (f"Q8_0 and Q4_0 logits are **bit-identical** to {bit_scope}. " if exact0 else
+               "Q8_0 and Q4_0 logits are NOT bit-identical to llama.cpp's n=1 path (see the table). ")
+          + "For F32/F16 the engine's batched tiles (the default for `llm logits`) sum in a different order from ggml's n=1 kernels "
           "and, because both sides store K/V in f16, tiny order differences flip f16 roundings, so the engine is as close to llama.cpp as "
-          "llama.cpp's own batched path is to its n=1 path. With an f32 KV cache the F32/F16 engine is within 3e-4 of HF float32.", ""]
+          f"llama.cpp's own batched path is to its n=1 path. With an f32 KV cache the F32/F16 engine is within {sci(hf_worst)} of HF float32.", ""]
     L += ["", "Reproduce: `scripts/verify_engine.py` (writes `results/verification.md`), `bench/perplexity.py`, `bench/run_bench.py run && bench/run_bench.py report`.", ""]
 
     # resume line
