@@ -266,7 +266,7 @@ Across all 24 model x quant x thread-count points the engine's tg128 is 0.88x to
 | Llama-3.2-1B | Q8_0 | 14.3636 ± 0.4044 | 14.3500 | -0.095% | 104 / 107 |
 | Llama-3.2-1B | Q4_0 | 17.3229 ± 0.4964 | 17.3234 | +0.003% | 85 / 58 |
 
-Largest relative difference: 0.095% (acceptance limit 1%). The wall times (8 threads, whole run including model load, logits for every position, 4 chunks per decode in llama.cpp, 1 in the engine) are an end-to-end cross-check that both programs do the same amount of work per token: their ratios have the same direction as the pp512 ratios above (Q4_0 faster in the engine, F32 slower, F16 and Q8_0 within a few percent).
+Largest relative difference: 0.095% (rounded up: within 0.1%; acceptance limit 1%). The wall times (8 threads, whole run including model load, logits for every position, 4 chunks per decode in llama.cpp, 1 in the engine) are an end-to-end cross-check that both programs do the same amount of work per token: their ratios have the same direction as the pp512 ratios above (Q4_0 faster in the engine, F32 slower, F16 and Q8_0 within a few percent).
 
 ### Correctness versus llama.cpp and HuggingFace
 
@@ -302,7 +302,7 @@ Reproduce: `scripts/verify_engine.py` (writes `results/verification.md`), `bench
 
 ### Summary line (from the numbers above)
 
-> Built a CPU LLM inference engine from scratch in C++17 (GGUF loader, byte-level BPE tokenizer, AVX2 kernels for F32/F16/Q8_0/Q4_0, Llama-3.2 and Qwen2.5): greedy output identical to llama.cpp on 160/160 prompts across 8 model/quantisation combinations, WikiText-2 perplexity within 0.09% of llama.cpp, decode throughput 0.88x-1.19x of llama.cpp (median 1.04x) and Q4_0 prompt processing 1.24x-1.47x, measured at 1-8 threads on an 8-vCPU AMD EPYC cloud VM.
+> Built a CPU LLM inference engine from scratch in C++17 (GGUF loader, byte-level BPE tokenizer, AVX2 kernels for F32/F16/Q8_0/Q4_0, Llama-3.2 and Qwen2.5): greedy output identical to llama.cpp on 160/160 prompts across 8 model/quantisation combinations, WikiText-2 perplexity within 0.1% of llama.cpp, decode throughput 0.88x-1.19x of llama.cpp (median 1.04x) and Q4_0 prompt processing 1.24x-1.47x, measured at 1-8 threads on an 8-vCPU AMD EPYC cloud VM.
 
 <!-- BENCH-SECTION-END -->
 

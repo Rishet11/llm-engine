@@ -10,6 +10,7 @@ Inputs: results/bench.csv + bench_meta.json (run_bench.py), results/perplexity.c
 """
 import csv
 import json
+import math
 import os
 import statistics
 import sys
@@ -165,7 +166,8 @@ def section():
                 worst = max(worst, abs(rd))
                 L.append(f"| {name} | {q.upper() if q != 'f16' else 'F16'} | {float(a['ppl']):.4f} ± {float(a['ppl_err']):.4f} | "
                          f"{float(b['ppl']):.4f} | {rd * 100:+.3f}% | {float(a['seconds']):.0f} / {float(b['seconds']):.0f} |")
-    L += ["", f"Largest relative difference: {worst * 100:.3f}% (acceptance limit 1%). The wall times (8 threads, whole run including model load, "
+    ppl_bound = math.ceil(worst * 100 * 10 - 1e-9) / 10          # round UP to the next 0.1 %: 0.0947 % -> 0.1 %
+    L += ["", f"Largest relative difference: {worst * 100:.3f}% (rounded up: within {ppl_bound:g}%; acceptance limit 1%). The wall times (8 threads, whole run including model load, "
           "logits for every position, 4 chunks per decode in llama.cpp, 1 in the engine) are an end-to-end cross-check that both programs "
           "do the same amount of work per token: their ratios have the same direction as the pp512 ratios above (Q4_0 faster in the engine, F32 slower, F16 and Q8_0 within a few percent).", ""]
 
@@ -222,7 +224,7 @@ def section():
     L += ["### Summary line (from the numbers above)", "",
           f"> Built a CPU LLM inference engine from scratch in C++17 (GGUF loader, byte-level BPE tokenizer, AVX2 kernels for F32/F16/Q8_0/Q4_0, "
           f"Llama-3.2 and Qwen2.5): greedy output identical to llama.cpp on {tot_ok}/{tot} prompts across 8 model/quantisation combinations, "
-          f"WikiText-2 perplexity within {worst * 100:.2f}% of llama.cpp, decode throughput {min(tg):.2f}x-{max(tg):.2f}x of llama.cpp "
+          f"WikiText-2 perplexity within {ppl_bound:g}% of llama.cpp, decode throughput {min(tg):.2f}x-{max(tg):.2f}x of llama.cpp "
           f"(median {statistics.median(tg):.2f}x) and Q4_0 prompt processing {min(st[('pp512', 'q4_0')]):.2f}x-{max(st[('pp512', 'q4_0')]):.2f}x, "
           f"measured at 1-8 threads on an 8-vCPU AMD EPYC cloud VM.", ""]
     return "\n".join(L)
