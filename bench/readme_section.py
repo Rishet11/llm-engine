@@ -330,7 +330,8 @@ def section():
           + "For F32/F16 the engine's batched tiles (the default for `llm logits`) sum in a different order from ggml's n=1 kernels "
           "and, because both sides store K/V in f16, tiny order differences flip f16 roundings, so the engine is as close to llama.cpp as "
           f"llama.cpp's own batched path is to its n=1 path. With an f32 KV cache the F32/F16 engine is within {sci(hf_worst)} of HF float32.", ""]
-    L += ["", "Reproduce: `scripts/verify_engine.py` (writes `results/verification.md`), `bench/perplexity.py`, `bench/run_bench.py run && bench/run_bench.py report`.", ""]
+    L += ["", "Reproduce: `scripts/verify_engine.py` (writes `results/verification.md`), `bench/perplexity.py`, `bench/run_bench.py run && bench/run_bench.py report`; "
+          "unit tests in release, ASan/UBSan and scalar builds: `scripts/run_test_matrix.sh` (logs in `results/tests/`).", ""]
 
     # resume line
     L += ["### Summary line (from the numbers above)", "",

@@ -311,7 +311,7 @@ Logits (`scripts/compare_logits.py`, every position of the 20 prompts, max absol
 Q8_0 and Q4_0 logits are **bit-identical** to llama.cpp's token-by-token (n=1) path with an f16 KV cache: max-abs difference 0.0 on all 719 (Qwen) and 673 (Llama) positions of the 20 prompts. For F32/F16 the engine's batched tiles (the default for `llm logits`) sum in a different order from ggml's n=1 kernels and, because both sides store K/V in f16, tiny order differences flip f16 roundings, so the engine is as close to llama.cpp as llama.cpp's own batched path is to its n=1 path. With an f32 KV cache the F32/F16 engine is within 3.0e-4 of HF float32.
 
 
-Reproduce: `scripts/verify_engine.py` (writes `results/verification.md`), `bench/perplexity.py`, `bench/run_bench.py run && bench/run_bench.py report`.
+Reproduce: `scripts/verify_engine.py` (writes `results/verification.md`), `bench/perplexity.py`, `bench/run_bench.py run && bench/run_bench.py report`; unit tests in release, ASan/UBSan and scalar builds: `scripts/run_test_matrix.sh` (logs in `results/tests/`).
 
 ### Summary line (from the numbers above)
 
@@ -368,7 +368,10 @@ ctest --test-dir build        # test_gguf, test_tokenizer, test_kernels, test_th
 * `test_threadpool`: every thread runs exactly once, `parallel_for` covers each item exactly once, parked workers wake correctly, results are visible after `run` returns.
 * `test_sampler`: greedy tie-breaking, `--seed` semantics (0 is a real seed), repetition-penalty window and once-per-token rule.
 
-The unit tests also pass under `-DLLM_SANITIZE=ON` (ASan + UBSan) and `-DLLM_FORCE_SCALAR=ON`.
+The unit tests are run in three configurations by `scripts/run_test_matrix.sh`: the release build, `-DLLM_SANITIZE=ON`
+(ASan + UBSan) and `-DLLM_FORCE_SCALAR=ON`. The full ctest output of the run behind this README (all 6 test programs passed
+in each configuration, 0 skipped) is committed in `results/tests/ctest_{release,asan,scalar}.log`; each log starts with the
+date, compiler and CPU it was produced on.
 `scripts/compare_tokens.py`, `scripts/compare_logits.py`, `bench/perplexity.py` and `bench/run_bench.py`
 drive the end-to-end comparisons against llama.cpp and HuggingFace.
 

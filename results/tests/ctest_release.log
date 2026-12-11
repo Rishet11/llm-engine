@@ -1,0 +1,159 @@
+# configuration: release  ()
+# 2026-12-11T19:18:33Z  Linux 6.1.102  c++ (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0  cmake 4.5.1
+# machine: AMD EPYC 7003 (Milan), 8 vCPU; LLM_REQUIRE_MODELS=1
+UpdateCTestConfiguration  from :./build-release/DartConfiguration.tcl
+Test project ./build-release
+Constructing a list of tests
+Done constructing a list of tests
+Updating test list for fixtures
+Added 0 tests to meet fixture requirements
+Checking test dependency graph...
+Checking test dependency graph end
+test 1
+    Start 1: test_gguf
+
+1: Test command: ./build-release/tests/test_gguf
+1: Working Directory: ./build-release/tests
+1: Test timeout computed to be: 1800
+1: [ RUN  ] gguf_metadata_all_types
+1: [  OK  ] gguf_metadata_all_types
+1: [ RUN  ] gguf_tensors_alignment_and_offsets
+1: [  OK  ] gguf_tensors_alignment_and_offsets
+1: [ RUN  ] gguf_rejects_malformed
+1: [  OK  ] gguf_rejects_malformed
+1: [ RUN  ] gguf_rejects_bad_tensor_geometry
+1: [  OK  ] gguf_rejects_bad_tensor_geometry
+1: [ RUN  ] gguf_open_file_mmap
+1: [  OK  ] gguf_open_file_mmap
+1: [ RUN  ] dtype_table
+1: [  OK  ] dtype_table
+1: 6 test(s) run, 69 check(s), 0 failure(s), 0 SKIPPED
+1/6 Test #1: test_gguf ........................   Passed    0.00 sec
+test 2
+    Start 2: test_tokenizer
+
+2: Test command: ./build-release/tests/test_tokenizer
+2: Working Directory: ./build-release/tests
+2: Test timeout computed to be: 1800
+2: [ RUN  ] unicode_classes
+2: [  OK  ] unicode_classes
+2: [ RUN  ] utf8_roundtrip_and_invalid
+2: [  OK  ] utf8_roundtrip_and_invalid
+2: [ RUN  ] gpt2_byte_alphabet
+2: [  OK  ] gpt2_byte_alphabet
+2: [ RUN  ] pretokenizer_matches_python_regex
+2: [  OK  ] pretokenizer_matches_python_regex
+2: [ RUN  ] bpe_merges_special_tokens_and_bos
+2: [  OK  ] bpe_merges_special_tokens_and_bos
+2: [ RUN  ] llama3_default_bos_and_ignore_merges
+2: [  OK  ] llama3_default_bos_and_ignore_merges
+2: [ RUN  ] tokenizer_rejects_unsupported
+2: [  OK  ] tokenizer_rejects_unsupported
+2: [ RUN  ] golden_ids_qwen2_5
+2: [  OK  ] golden_ids_qwen2_5
+2: [ RUN  ] golden_ids_llama3_2
+2: [  OK  ] golden_ids_llama3_2
+2: 9 test(s) run, 571 check(s), 0 failure(s), 0 SKIPPED
+2/6 Test #2: test_tokenizer ...................   Passed    0.22 sec
+test 3
+    Start 3: test_kernels
+
+3: Test command: ./build-release/tests/test_kernels
+3: Working Directory: ./build-release/tests
+3: Test timeout computed to be: 1800
+3: [ RUN  ] fp16_conversions_exhaustive
+3: [  OK  ] fp16_conversions_exhaustive
+3: [ RUN  ] fp32_to_fp16_matches_hardware
+3: [  OK  ] fp32_to_fp16_matches_hardware
+3: [ RUN  ] quantize_q8_0_simd_equals_scalar
+3: [  OK  ] quantize_q8_0_simd_equals_scalar
+3: [ RUN  ] quantize_q8_0_properties
+3: [  OK  ] quantize_q8_0_properties
+3: [ RUN  ] quantize_q4_0_roundtrip_and_layout
+3: [  OK  ] quantize_q4_0_roundtrip_and_layout
+3: [ RUN  ] vec_dot_f32_f16_vs_reference
+3: [  OK  ] vec_dot_f32_f16_vs_reference
+3: [ RUN  ] vec_dot_quantized_vs_reference
+3: [  OK  ] vec_dot_quantized_vs_reference
+3: [ RUN  ] matmul_matches_reference_all_types_and_shapes
+3: [  OK  ] matmul_matches_reference_all_types_and_shapes
+3: [ RUN  ] matmul_batched_is_bit_identical_to_single_token_for_quantized
+3: [  OK  ] matmul_batched_is_bit_identical_to_single_token_for_quantized
+3: [ RUN  ] q4_0_x8_repack_layout
+3: [  OK  ] q4_0_x8_repack_layout
+3: [ RUN  ] matmul_q4_0_x8_matches_scalar_emulation_exactly
+3: [  OK  ] matmul_q4_0_x8_matches_scalar_emulation_exactly
+3: [ RUN  ] matmul_non_multiple_of_8_float_k
+3: [  OK  ] matmul_non_multiple_of_8_float_k
+3: [ RUN  ] fast_expf_accuracy
+3: [  OK  ] fast_expf_accuracy
+3: [ RUN  ] silu_mul_matches_formula
+3: [  OK  ] silu_mul_matches_formula
+3: [ RUN  ] rmsnorm_matches_double_reference
+3: [  OK  ] rmsnorm_matches_double_reference
+3: [ RUN  ] softmax_scaled_properties
+3: [  OK  ] softmax_scaled_properties
+3: [ RUN  ] rope_matches_direct_formula
+3: [  OK  ] rope_matches_direct_formula
+3: 17 test(s) run, 25341 check(s), 0 failure(s), 0 SKIPPED
+3/6 Test #3: test_kernels .....................   Passed    0.06 sec
+test 4
+    Start 4: test_threadpool
+
+4: Test command: ./build-release/tests/test_threadpool
+4: Working Directory: ./build-release/tests
+4: Test timeout computed to be: 1800
+4: [ RUN  ] run_visits_every_thread_once
+4: [  OK  ] run_visits_every_thread_once
+4: [ RUN  ] parallel_for_covers_all_items_exactly_once
+4: [  OK  ] parallel_for_covers_all_items_exactly_once
+4: [ RUN  ] workers_park_and_wake_correctly
+4: [  OK  ] workers_park_and_wake_correctly
+4: [ RUN  ] results_are_visible_after_run_returns
+4: [  OK  ] results_are_visible_after_run_returns
+4: 4 test(s) run, 16354 check(s), 0 failure(s), 0 SKIPPED
+4/6 Test #4: test_threadpool ..................   Passed    0.17 sec
+test 5
+    Start 5: test_engine
+
+5: Test command: ./build-release/tests/test_engine
+5: Working Directory: ./build-release/tests
+5: Test timeout computed to be: 1800
+5: [ RUN  ] f32_engine_matches_naive_reference
+5: [  OK  ] f32_engine_matches_naive_reference
+5: [ RUN  ] quantised_batched_equals_token_by_token_bitwise
+5: [  OK  ] quantised_batched_equals_token_by_token_bitwise
+5: [ RUN  ] results_do_not_depend_on_thread_count
+5: [  OK  ] results_do_not_depend_on_thread_count
+5: [ RUN  ] quantised_models_track_the_f32_model
+5: [  OK  ] quantised_models_track_the_f32_model
+5: [ RUN  ] q4_0_repacked_and_plain_layouts_agree
+5: [  OK  ] q4_0_repacked_and_plain_layouts_agree
+5: [ RUN  ] f16_kv_cache_is_close_to_f32_and_reset_is_clean
+5: [  OK  ] f16_kv_cache_is_close_to_f32_and_reset_is_clean
+5: [ RUN  ] context_rejects_bad_input
+5: [  OK  ] context_rejects_bad_input
+5: 7 test(s) run, 39 check(s), 0 failure(s), 0 SKIPPED
+5/6 Test #5: test_engine ......................   Passed    0.06 sec
+test 6
+    Start 6: test_sampler
+
+6: Test command: ./build-release/tests/test_sampler
+6: Working Directory: ./build-release/tests
+6: Test timeout computed to be: 1800
+6: [ RUN  ] argmax_lowest_index_wins_ties
+6: [  OK  ] argmax_lowest_index_wins_ties
+6: [ RUN  ] repeat_penalty_is_applied_once_per_distinct_token
+6: [  OK  ] repeat_penalty_is_applied_once_per_distinct_token
+6: [ RUN  ] repeat_penalty_multiplies_negative_logits
+6: [  OK  ] repeat_penalty_multiplies_negative_logits
+6: [ RUN  ] repeat_penalty_window
+6: [  OK  ] repeat_penalty_window
+6: [ RUN  ] fixed_seed_is_reproducible_including_zero
+6: [  OK  ] fixed_seed_is_reproducible_including_zero
+6: 5 test(s) run, 12 check(s), 0 failure(s), 0 SKIPPED
+6/6 Test #6: test_sampler .....................   Passed    0.01 sec
+
+100% tests passed out of 6
+
+Total Test time (real) =   0.52 sec
