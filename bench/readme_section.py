@@ -29,6 +29,12 @@ def qname(q):
     return q.upper() if q != "f16" else "F16"
 
 
+def sci(x):
+    """3.0e-4 style (no zero-padded exponent)."""
+    m, e = f"{x:.1e}".split("e")
+    return f"{m}e{int(e)}"
+
+
 def load():
     rows = list(csv.DictReader(open(os.path.join(R, "bench.csv"))))
     d = {}
@@ -141,6 +147,14 @@ def section():
     bw = meta["stream_read_gbps"]
     st = headline_and_stats(d, QS)
     n_t = len(st["tg8"])
+    tot_ok = sum(r["exact"] for r in ver["tokens"].values() if "exact" in r)
+    tot = sum(r["total"] for r in ver["tokens"].values() if "exact" in r)
+    # llama.cpp's own batched-vs-token-by-token top-1 disagreement (the noise floor of the comparison): worst case over the 8 GGUFs
+    flips = [(x["diag_llama_n1_vs_batched"]["n_pos"] - x["diag_llama_n1_vs_batched"]["top1_agree"], x["diag_llama_n1_vs_batched"]["n_pos"],
+              f"{'Qwen2.5-0.5B' if k.startswith('qwen') else 'Llama-3.2-1B'} {qname(k.split('-', 1)[1])}")
+             for k, x in ver["logits"].items() if "diag_llama_n1_vs_batched" in x]
+    worst_flip, worst_flip_n, worst_flip_name = max(flips)
+    hf_worst = max(x["hf_kv_f32"]["worst_max_abs"] for k, x in ver["logits"].items() if k.endswith("-f32") and "hf_kv_f32" in x)
 
     # perplexity: relative difference per row, worst case rounded UP to the next 0.1 % (0.0947 % -> 0.1 %)
     worst = 0.0
@@ -155,11 +169,19 @@ def section():
     ppl_bound = math.ceil(worst * 100 * 10 - 1e-9) / 10
 
     F8 = ", the fastest setting for every row" if st["fast8"] else ""
-    head = (f"* throughput relative to llama.cpp (interleaved runs, better of `-fa 0`/`-fa 1`, same thread count, "
+    head_tokens = (f"* greedy decoding is **token-for-token identical** to llama.cpp on {tot_ok}/{tot} prompts (20 prompts x 32 tokens, every model x "
+                   f"quantisation tested: F32, F16, Q8_0, Q4_0) **when llama.cpp is evaluated token by token (one-token batches), flash attention off, "
+                   f"f16 KV cache** and the engine's prompt is evaluated token by token too (`-b 1`). llama.cpp's own batched prompt evaluation sums in a "
+                   f"different order and disagrees with its token-by-token path in top-1 on some positions (up to {worst_flip} of {worst_flip_n}, "
+                   f"{worst_flip_name}), so identity with that path is not claimed. `llm generate --prompt` evaluates the prompt in batches by default, "
+                   f"which is not the bit-verified path for F32/F16 (use `-b 1`);")
+    head_hf = (f"* F32 logits are within {sci(hf_worst)} of HuggingFace fp32 (max-abs over all positions of the 20 prompts, F32 weights, f32 KV cache);")
+    head_tp = (f"* throughput relative to llama.cpp (interleaved runs, better of `-fa 0`/`-fa 1`, same thread count, "
             f"AMD EPYC 7003 cloud VM, 8 vCPU): decode **{rng(st['tg8'])} at 8 threads{F8} (slower than llama.cpp in "
             f"{st['n_slower_tg8']} of {n_t} rows)**, up to {max(x[0] for x in st['tg12']):.2f}x at 1-2 threads; prompt processing "
             f"{rng(st['pp8_dense'])} for {'/'.join(qname(q) for q in QS if q != 'q4_0')} and {rng(st['pp8_q4'])} for Q4_0 at 8 threads; "
             f"WikiText-2 perplexity within {ppl_bound:g}% of llama.cpp. Details and caveats in *Benchmarks vs llama.cpp* below.")
+    head = "\n".join([head_tokens, head_hf, head_tp])
 
     L = ["## Benchmarks vs llama.cpp", "",
          f"All numbers in this section were measured on one machine, labelled **{meta['machine']}** ({meta['cpu']}, AVX2/FMA/F16C, no AVX-512, "
@@ -216,23 +238,21 @@ def section():
 
     # token match, tokenizer, logits
     L += ["### Correctness versus llama.cpp and HuggingFace", "",
-          "Greedy token match (`scripts/compare_tokens.py`): 20 prompts x 32 generated tokens per GGUF, prompt evaluated one token at a time, "
-          "flash attention off, f16 KV cache on the llama.cpp side; a prompt counts only if all 32 tokens are identical.", "",
+          "Greedy token match (`scripts/compare_tokens.py`): 20 prompts x 32 generated tokens per GGUF against llama.cpp evaluated **token by token "
+          "(one-token batches), flash attention off, f16 KV cache**; the engine's prompt is also evaluated token by token (`-b 1`). A prompt counts only if "
+          "all 32 tokens are identical. llama.cpp's own batched prompt evaluation sums in a different order and disagrees with its token-by-token path in "
+          f"top-1 on some positions (up to {worst_flip} of {worst_flip_n} positions, {worst_flip_name}; see the logit table), so identity with that "
+          "path is not claimed. `llm generate --prompt` evaluates the prompt batched by default (`-b 512`): bit-identical to token-by-token evaluation for "
+          "Q8_0/Q4_0, not for F32/F16, i.e. normal interactive use is not the bit-verified path.", "",
           "| model | F32 | F16 | Q8_0 | Q4_0 |", "|---|---|---|---|---|"]
-    tot_ok = tot = 0
     for m, name in FAM:
         fam = "qwen" if "qwen" in m else "llama"
         cells = []
         for q in QUANTS_ALL:
             r = ver["tokens"].get(f"{fam}-{q}")
-            if r and "exact" in r:
-                cells.append(f"{r['exact']}/{r['total']}")
-                tot_ok += r["exact"]
-                tot += r["total"]
-            else:
-                cells.append("-")
+            cells.append(f"{r['exact']}/{r['total']}" if r and "exact" in r else "-")
         L.append(f"| {name} | " + " | ".join(cells) + " |")
-    L += ["", f"Total: {tot_ok}/{tot} prompts identical.", ""]
+    L += ["", f"Total: {tot_ok}/{tot} prompts identical (token-by-token evaluation, flash attention off).", ""]
     tk = ver["tokenizer"]
     for fam_key, (m, name) in zip(("qwen", "llama"), FAM):
         if fam_key in tk:
@@ -244,8 +264,8 @@ def section():
           "llama.cpp's reference is evaluated one token per decode (the n=1 kernels the engine's kernels mirror) with an f16 KV cache, "
           "and the engine is run with `--kv-type f16`; \"llama.cpp vs itself\" is llama.cpp's own deviation between its batched and its "
           "n=1 evaluation of the same GGUF, i.e. the noise floor of the comparison. The HF column uses the engine's default f32 KV cache.", "",
-          "| model | quant | engine vs llama.cpp (n=1) max-abs | top-1 agreement | llama.cpp vs itself (batched vs n=1) | engine vs HF float32 max-abs |",
-          "|---|---|---:|---:|---:|---:|"]
+          "| model | quant | engine vs llama.cpp (n=1) max-abs | top-1 agreement | llama.cpp vs itself (batched vs n=1) max-abs | its top-1 agreement | engine vs HF float32 max-abs |",
+          "|---|---|---:|---:|---:|---:|---:|"]
     for m, name in FAM:
         fam = "qwen" if "qwen" in m else "llama"
         for q in QUANTS_ALL:
@@ -257,6 +277,7 @@ def section():
             h = r.get("hf_kv_f32")
             L.append(f"| {name} | {qname(q)} | {a.get('worst_max_abs', float('nan')):.2e} | "
                      f"{a.get('top1_agree', 0)}/{a.get('n_pos', 0)} | {fl.get('worst_max_abs', float('nan')):.2e} | "
+                     f"{fl.get('top1_agree', 0)}/{fl.get('n_pos', 0)} | "
                      + (f"{h['worst_max_abs']:.2e} |" if h else "- (format error dominates) |"))
     L += ["", "Q8_0 and Q4_0 logits are **bit-identical** to llama.cpp's n=1 path on every position; for F32/F16 the engine sums in a different order "
           "and, because both sides store K/V in f16, tiny order differences flip f16 roundings, so the engine is as close to llama.cpp as "
@@ -266,7 +287,8 @@ def section():
     # resume line
     L += ["### Summary line (from the numbers above)", "",
           f"> Built a CPU LLM inference engine from scratch in C++17 (GGUF loader, byte-level BPE tokenizer, AVX2 kernels for F32/F16/Q8_0/Q4_0, "
-          f"Llama-3.2 and Qwen2.5): greedy output identical to llama.cpp on {tot_ok}/{tot} prompts across 8 model/quantisation combinations, "
+          f"Llama-3.2 and Qwen2.5): greedy output identical to llama.cpp (token-by-token evaluation, flash attention off) on {tot_ok}/{tot} prompts across 8 "
+          f"model/quantisation combinations, "
           f"WikiText-2 perplexity within {ppl_bound:g}% of llama.cpp, decode throughput {rng(st['tg8'])} of llama.cpp at 8 threads "
           f"(up to {max(x[0] for x in st['tg12']):.2f}x at 1-2 threads) and Q4_0 prompt processing {rng(st['pp8_q4'])} at 8 threads, "
           f"measured on an 8-vCPU AMD EPYC cloud VM.", ""]
