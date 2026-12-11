@@ -42,7 +42,8 @@ the scalar path. Metal/GPU backends are out of scope.
 ```
 llm info        --model M.gguf
 llm tokenize    --model M.gguf (--file F | --prompts F) [--no-bos] [--no-parse-special]
-llm generate    --model M.gguf --prompt "text" [-n 64] [-t 8] [--temp T --top-k K --top-p P --repeat-penalty R --seed S]
+llm generate    --model M.gguf --prompt "text" [-n 64] [-t 8] [--temp T --top-k K --top-p P]
+                [--repeat-penalty R --repeat-last-n 64] [--seed S]
 llm generate    --model M.gguf --chat --prompt "question"          # ChatML (Qwen) / Llama-3 chat template
 llm generate    --model M.gguf --prompts prompts/prompts20.txt -n 32 -t 8 --json   # greedy, JSON lines (see docs/CLI_CONTRACT.md)
 llm logits      --model M.gguf --prompts F --idx I --out logits.npy                # float32 [n_tokens, n_vocab]
@@ -56,8 +57,10 @@ specification of the machine-readable formats consumed by `scripts/` and `bench/
 
 Notes on `llm generate`:
 
-* **Sampling** (only with `--prompt`; default is greedy): `--temp`, `--top-k`, `--top-p`, `--repeat-penalty`.
-  `--seed S` with any S >= 0 (0 included) is reproducible; leave it out (or pass `-1`) for a random seed.
+* **Sampling** (only with `--prompt`; default is greedy): `--temp`, `--top-k`, `--top-p`, `--repeat-penalty R` with
+  `--repeat-last-n N` (the penalty looks at the last N tokens of prompt + generated text, default 64 as in llama.cpp,
+  0 disables, -1 = everything; each distinct token is penalised once). `--seed S` with any S >= 0 (0 included) is
+  reproducible; leave it out (or pass `-1`) for a random seed.
 
 ## Architecture
 

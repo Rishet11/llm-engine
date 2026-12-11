@@ -91,6 +91,7 @@ int generate_text(const cli::Args& a, const llm::Model& model, const std::string
     sp.top_k = static_cast<int>(a.integer({"top-k"}, 40));
     sp.top_p = static_cast<float>(a.number({"top-p"}, 0.95));
     sp.repeat_penalty = static_cast<float>(a.number({"repeat-penalty"}, 1.0));
+    sp.repeat_last_n = static_cast<int>(a.integer({"repeat-last-n"}, 64));
     // --seed N (N >= 0, 0 included) is reproducible; omitting it, or --seed -1, draws a random seed
     if (const long long s = a.integer({"seed"}, -1); s >= 0) sp.seed = static_cast<uint64_t>(s);
     llm::Sampler sampler(sp);

@@ -22,8 +22,14 @@ int32_t Sampler::sample(const float* logits, int n, const std::vector<int32_t>& 
 
     cand_.resize(static_cast<size_t>(n));
     for (int i = 0; i < n; ++i) cand_[static_cast<size_t>(i)] = {logits[i], i};
-    if (p_.repeat_penalty != 1.0f) {
-        for (int32_t id : recent) {
+    if (p_.repeat_penalty != 1.0f && p_.repeat_last_n != 0 && !recent.empty()) {
+        size_t first = 0;
+        if (p_.repeat_last_n > 0 && recent.size() > static_cast<size_t>(p_.repeat_last_n)) first = recent.size() - static_cast<size_t>(p_.repeat_last_n);
+        // each distinct token is penalised once, however often it occurs in the window
+        window_.assign(recent.begin() + static_cast<std::ptrdiff_t>(first), recent.end());
+        std::sort(window_.begin(), window_.end());
+        window_.erase(std::unique(window_.begin(), window_.end()), window_.end());
+        for (int32_t id : window_) {
             if (id < 0 || id >= n) continue;
             float& l = cand_[static_cast<size_t>(id)].first;
             l = l > 0.0f ? l / p_.repeat_penalty : l * p_.repeat_penalty;
