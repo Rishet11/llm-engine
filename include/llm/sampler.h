@@ -12,11 +12,15 @@ namespace llm {
 int32_t argmax_token(const float* logits, int n);
 
 struct SamplerParams {
+    static constexpr uint64_t kRandomSeed = ~0ull;
+
     float temperature = 0.0f;  // <= 0 selects greedy decoding
     int top_k = 40;            // 0 disables
     float top_p = 0.95f;       // >= 1 disables
     float repeat_penalty = 1.0f;
-    uint64_t seed = 0;
+    // kRandomSeed (the default) seeds the generator from std::random_device; any other value, 0 included, gives a
+    // reproducible sequence.
+    uint64_t seed = kRandomSeed;
 };
 
 class Sampler {

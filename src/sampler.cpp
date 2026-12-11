@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <random>
 
 namespace llm {
 
@@ -13,7 +14,8 @@ int32_t argmax_token(const float* logits, int n) {
     return best;
 }
 
-Sampler::Sampler(const SamplerParams& p) : p_(p), rng_(p.seed ? p.seed : std::random_device{}()) {}
+Sampler::Sampler(const SamplerParams& p)
+    : p_(p), rng_(p.seed != SamplerParams::kRandomSeed ? p.seed : static_cast<uint64_t>(std::random_device{}())) {}
 
 int32_t Sampler::sample(const float* logits, int n, const std::vector<int32_t>& recent) {
     if (p_.temperature <= 0.0f && p_.repeat_penalty == 1.0f) return argmax_token(logits, n);

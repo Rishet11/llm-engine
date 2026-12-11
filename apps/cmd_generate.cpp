@@ -91,7 +91,8 @@ int generate_text(const cli::Args& a, const llm::Model& model, const std::string
     sp.top_k = static_cast<int>(a.integer({"top-k"}, 40));
     sp.top_p = static_cast<float>(a.number({"top-p"}, 0.95));
     sp.repeat_penalty = static_cast<float>(a.number({"repeat-penalty"}, 1.0));
-    sp.seed = static_cast<uint64_t>(a.integer({"seed"}, 0));
+    // --seed N (N >= 0, 0 included) is reproducible; omitting it, or --seed -1, draws a random seed
+    if (const long long s = a.integer({"seed"}, -1); s >= 0) sp.seed = static_cast<uint64_t>(s);
     llm::Sampler sampler(sp);
 
     std::fprintf(stderr, "[%zu prompt tokens, %d threads, kv %s]\n", ids.size(), cp.n_threads, cli::kv_name(cp.kv_type));

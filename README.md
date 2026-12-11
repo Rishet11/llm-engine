@@ -54,6 +54,11 @@ Common options: `-t N` threads (default: all), `--kv-type f16|f32` (KV cache pre
 `--no-repack` (keep Q4_0 weights in the GGUF layout, see below). `docs/CLI_CONTRACT.md` is the precise
 specification of the machine-readable formats consumed by `scripts/` and `bench/`.
 
+Notes on `llm generate`:
+
+* **Sampling** (only with `--prompt`; default is greedy): `--temp`, `--top-k`, `--top-p`, `--repeat-penalty`.
+  `--seed S` with any S >= 0 (0 included) is reproducible; leave it out (or pass `-1`) for a random seed.
+
 ## Architecture
 
 ```
