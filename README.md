@@ -364,6 +364,36 @@ The unit tests also pass under `-DLLM_SANITIZE=ON` (ASan + UBSan) and `-DLLM_FOR
 `scripts/compare_tokens.py`, `scripts/compare_logits.py`, `bench/perplexity.py` and `bench/run_bench.py`
 drive the end-to-end comparisons against llama.cpp and HuggingFace.
 
+## Reproducing the comparisons
+
+The repository contains the prompts and the committed llama.cpp greedy references (`results/ref/`); everything else the
+comparisons need (the pinned llama.cpp build, the GGUFs, the HuggingFace checkpoints, WikiText-2, the Python venv) is
+created under one directory, `$LLM_ASSETS`. Its default is `/tmp/llm-assets` (the older name `ASSETS_ROOT` is accepted as
+an alias), and every script, `tools/ref/` and the tests resolve their paths from it, so a fresh clone works with any location:
+
+```
+export LLM_ASSETS=$HOME/llm-assets
+scripts/setup_assets.sh        # idempotent; needs network access, cmake, a C++17 compiler and python3
+```
+
+`setup_assets.sh` builds llama.cpp v1.1.1 (`1579b02`) CPU-only into `$LLM_ASSETS/llama.cpp/build`, converts the two
+HuggingFace models into the eight GGUFs in `$LLM_ASSETS/models/`, fetches `data/wiki.test.raw`, and writes
+`$LLM_ASSETS/ASSETS.md` with versions and hashes. With `build/llm` built (see Build):
+
+| to reproduce | command (repository root) |
+|---|---|
+| greedy token match for one GGUF (needs only that GGUF; the reference is `results/ref/`) | `scripts/compare_tokens.py --engine build/llm --model $LLM_ASSETS/models/qwen2.5-0.5b-instruct-q8_0.gguf -t 8` |
+| every correctness table, writes `results/verification.{md,json}` (also needs the reference logits and tokenizations in `$LLM_ASSETS/ref/`, made by `tools/ref/make_refs.sh`) | `$LLM_ASSETS/venv/bin/python -I scripts/verify_engine.py` |
+| perplexity vs `llama-perplexity` | `$LLM_ASSETS/venv/bin/python -I bench/perplexity.py` |
+| memory-bandwidth roofline | `bench/run_stream.sh` |
+| throughput vs `llama-bench` (raw runs are appended to `results/raw/bench_raw_main.jsonl` and can be resumed) | `python3 -I bench/run_bench.py run --quants f32,f16,q8_0,q4_0 --threads 8,4 --fa-full-threads 8,4 --rounds 2`, then the same with `--threads 2,1 --fa-full-threads 2,1 --rounds 1`, then `$LLM_ASSETS/venv/bin/python -I bench/run_bench.py report` |
+| the generated README section and headline | `python3 -I bench/readme_section.py --write` |
+| unit tests in release / ASan+UBSan / scalar builds | `scripts/run_test_matrix.sh` |
+
+Run one CPU-heavy job at a time: a benchmark that shares the machine with another job measures the other job
+(`bench/run_bench.py` samples foreign load and re-runs disturbed invocations, but cannot make a busy machine quiet;
+wrap jobs in `flock <lock file>` or pass `--lock-file`).
+
 ## Limitations
 
 * x86-64 AVX2/FMA/F16C only for SIMD; NEON is not implemented (scalar fallback on other CPUs).
