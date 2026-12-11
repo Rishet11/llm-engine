@@ -1,5 +1,7 @@
 # llm-engine
 
+[![CI](https://github.com/Rishet11/llm-engine/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Rishet11/llm-engine/actions/workflows/ci.yml)
+
 A from-scratch CPU inference engine for decoder-only transformers, written in C++17 with no
 dependencies beyond the standard library and pthreads. It loads GGUF files, tokenizes with a
 byte-level BPE tokenizer, and runs Llama-3.x and Qwen2.x models in F32, F16, Q8_0 and Q4_0.
