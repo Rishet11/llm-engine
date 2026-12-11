@@ -12,7 +12,7 @@ llama.cpp (not just "similar text") and competitive CPU throughput:
 * greedy decoding is **token-for-token identical** to llama.cpp on 160/160 prompts (20 prompts x 32 tokens, every model x quantisation tested: F32, F16, Q8_0, Q4_0) **when llama.cpp is evaluated token by token (one-token batches), flash attention off, f16 KV cache** and the engine's prompt is evaluated token by token too (`-b 1`). llama.cpp's own batched prompt evaluation sums in a different order and disagrees with its token-by-token path in top-1 on some positions (up to 11 of 719, Qwen2.5-0.5B Q8_0), so identity with that path is not claimed. `llm generate --prompt` evaluates the prompt in batches by default, which is not the bit-verified path for F32/F16 (use `-b 1`);
 * Q8_0 and Q4_0 logits are **bit-identical** to llama.cpp's token-by-token (n=1) path with an f16 KV cache: max-abs difference 0.0 on all 719 (Qwen) and 673 (Llama) positions of the 20 prompts; F32/F16 logits are not: the engine's batched kernels (the default for `llm logits`) differ from that path by up to 0.20 max-abs, about as far as llama.cpp's own batched path is from it;
 * F32 logits are within 3.0e-4 of HuggingFace fp32 (max-abs over all positions of the 20 prompts, F32 weights, f32 KV cache);
-* throughput relative to llama.cpp (interleaved runs, better of `-fa 0`/`-fa 1`, same thread count, AMD EPYC 7003 cloud VM, 8 vCPU): decode **0.88-1.03x at 8 threads, the fastest setting for every row (slower than llama.cpp in 5 of 6 rows)**, up to 1.19x at 1-2 threads; prompt processing 0.87-0.98x for F16/Q8_0 and 1.32-1.40x for Q4_0 at 8 threads; WikiText-2 perplexity within 0.1% of llama.cpp. Details and caveats in *Benchmarks vs llama.cpp* below.
+* throughput relative to llama.cpp (interleaved runs, better of `-fa 0`/`-fa 1`, same thread count, AMD EPYC 7003 cloud VM, 8 vCPU): decode **0.88-1.06x at 8 threads, the fastest setting for every row (slower than llama.cpp in 6 of 8 rows)**, up to 1.19x at 1-2 threads; prompt processing 0.71-0.98x for F32/F16/Q8_0 and 1.32-1.40x for Q4_0 at 8 threads; WikiText-2 perplexity within 0.1% of llama.cpp. Details and caveats in *Benchmarks vs llama.cpp* below.
 <!-- BENCH-HEADLINE-END -->
 
 Tested models: Qwen2.5-0.5B-Instruct and Llama-3.2-1B-Instruct. Other `llama` / `qwen2` GGUFs with
@@ -194,7 +194,7 @@ bit-identical to llama.cpp's single-token path.
 
 All numbers in this section were measured on one machine, labelled **AMD EPYC 7003 cloud VM, 8 vCPU** (AMD EPYC 7003 (Milan), AVX2/FMA/F16C, no AVX-512, no GPU, a shared KVM guest) against llama.cpp v1.1.1 (1579b02545274244eb159d204218d8dfab37baf0) built CPU-only (Release, `GGML_NATIVE`, OpenMP, Q4_0 weights repacked to ggml's 8x8 layout, which is llama.cpp's stock default). They are not Apple-silicon or GPU numbers and should not be compared with such.
 
-**Method.** `llama-bench -p 512 -n 128 -r 5 -t T -fa F` versus `llm bench -p 512 -n 128 -r 5 -t T`: `pp512` is one 512-token batch evaluated from an empty cache (one ubatch: llama.cpp's defaults are `n_batch` 2048, `n_ubatch` 512), `tg128` is 128 sequential single-token decodes from an empty cache; both engines use random token ids with BOS first, an f16 KV cache, logits only for the last token, one excluded warm-up, 5 repetitions, mean ± sample std. The engines were run **interleaved** (llama.cpp, engine, llama.cpp ... per model/quant/thread count; 2 rounds at 8 and 4 threads, 1 round at 2 and 1; the `-fa 0` points at 2 and 1 threads come from a separate llama.cpp-only pass in the same session) by `bench/run_bench.py`, which samples the foreign CPU load of the VM during every invocation, re-runs disturbed invocations and records steal time (0.00% throughout). llama.cpp is reported with both flash-attention settings (`-fa 1` is what its default `auto` resolves to on this CPU; `-fa 0` is the plain path this engine implements) and every ratio is against the **better** of the two at the same thread count. Measured DRAM read bandwidth (`bench/stream`, read-sum kernel): 1 thr 18 GB/s, 2 thr 34 GB/s, 4 thr 59 GB/s, 8 thr 81 GB/s. The `ceiling` is that bandwidth divided by the bytes one decoded token must read (all block weights, the full tied LM head, and the mean KV cache); raw data and the per-run noise columns are in `results/bench.md`, `results/bench.csv` and `results/raw/`.
+**Method.** `llama-bench -p 512 -n 128 -r 5 -t T -fa F` versus `llm bench -p 512 -n 128 -r 5 -t T`: `pp512` is one 512-token batch evaluated from an empty cache (one ubatch: llama.cpp's defaults are `n_batch` 2048, `n_ubatch` 512), `tg128` is 128 sequential single-token decodes from an empty cache; both engines use random token ids with BOS first, an f16 KV cache, logits only for the last token, one excluded warm-up, 5 repetitions, mean ± sample std. The engines were run **interleaved** (llama.cpp, engine, llama.cpp ... per model/quant/thread count: 2 rounds at 8 and 4 threads and 1 round at 2 and 1 threads; for F16/Q8_0/Q4_0 the `-fa 0` points at 2 and 1 threads come from a separate llama.cpp-only pass in the same session, all F32 points are interleaved) by `bench/run_bench.py`, which samples the foreign CPU load of the VM during every invocation, re-runs disturbed invocations and records steal time (maximum over all invocations: 0.00%). llama.cpp is reported with both flash-attention settings (`-fa 1` is what its default `auto` resolves to on this CPU; `-fa 0` is the plain path this engine implements) and every ratio is against the **better** of the two at the same thread count. Measured DRAM read bandwidth (`bench/stream`, read-sum kernel): 1 thr 18 GB/s, 2 thr 34 GB/s, 4 thr 59 GB/s, 8 thr 81 GB/s. The `ceiling` is that bandwidth divided by the bytes one decoded token must read (all block weights, the full tied LM head, and the mean KV cache); raw data and the per-run noise columns are in `results/bench.md`, `results/bench.csv` and `results/raw/`.
 
 ### 8 threads (the fastest setting for every row)
 
@@ -202,22 +202,26 @@ Token generation (tg128, tokens/s):
 
 | model | quant | llama.cpp `-fa 1` (stock) | llama.cpp `-fa 0` | this engine | engine / best llama.cpp | ceiling | llama.cpp % of ceiling | engine % of ceiling |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
+| Qwen2.5-0.5B | F32 | 39.6 ± 1.5 | 38.7 ± 1.9 | 38.9 ± 1.5 | 0.98x | 41 | 97% | 95% |
 | Qwen2.5-0.5B | F16 | 64.3 ± 2.9 | 60.1 ± 2.5 | 56.6 ± 2.1 | 0.88x | 82 | 79% | 70% |
 | Qwen2.5-0.5B | Q8_0 | 93.2 ± 2.8 | 86.8 ± 5.7 | 83.2 ± 4.5 | 0.89x | 153 | 61% | 54% |
 | Qwen2.5-0.5B | Q4_0 | 136.4 ± 2.3 | 127.4 ± 6.3 | 134.3 ± 8.1 | 0.98x | 289 | 47% | 46% |
+| Llama-3.2-1B | F32 | 16.9 ± 0.5 | 16.9 ± 0.5 | 17.9 ± 0.5 | 1.06x | 16 | 104% | 110% |
 | Llama-3.2-1B | F16 | 30.8 ± 0.5 | 30.8 ± 1.0 | 31.7 ± 1.1 | 1.03x | 33 | 95% | 97% |
 | Llama-3.2-1B | Q8_0 | 44.3 ± 2.4 | 43.9 ± 1.3 | 43.3 ± 2.7 | 0.98x | 61 | 72% | 71% |
 | Llama-3.2-1B | Q4_0 | 70.2 ± 5.3 | 72.3 ± 1.9 | 65.7 ± 1.7 | 0.91x | 116 | 63% | 57% |
 
-Roofline: at 8 threads decode reaches 46-97% of the DRAM-read ceiling in the engine and 47-95% in llama.cpp (the ceiling counts the whole tied LM head, which every token reads). Llama-3.2-1B F16 sits at the bandwidth limit in both programs; the small quantised models (Qwen Q4_0/Q8_0, Llama Q4_0) are well below it in both, so something other than DRAM bandwidth limits them (per-token thread synchronisation and the non-matmul work are the likely candidates; not separately measured here). F32 GGUFs were not part of the throughput sweep.
+Roofline: at 8 threads decode reaches 46-110% of the DRAM-read ceiling in the engine and 47-104% in llama.cpp (the ceiling counts the whole tied LM head, which every token reads). Qwen2.5-0.5B F32, Llama-3.2-1B F32 and Llama-3.2-1B F16 sit at the bandwidth limit (>= 90%) in both programs. Llama-3.2-1B F32 (110% engine, 104% llama.cpp) exceeds 100%: the ceiling is the best rate the `bench/stream` read-sum kernel reached on this shared VM, not a hardware limit, so decode there streams the weights faster than that kernel did. Qwen2.5-0.5B Q8_0, Qwen2.5-0.5B Q4_0, Llama-3.2-1B Q8_0 and Llama-3.2-1B Q4_0 stay below 75% in both programs, so something other than DRAM bandwidth limits them (per-token thread synchronisation and the non-matmul work are the likely candidates; not separately measured here).
 
 Prompt processing (pp512, tokens/s):
 
 | model | quant | llama.cpp `-fa 1` (stock) | llama.cpp `-fa 0` | this engine | engine / best llama.cpp |
 |---|---|---:|---:|---:|---:|
+| Qwen2.5-0.5B | F32 | 570.7 ± 18.8 | 490.6 ± 30.5 | 405.5 ± 7.7 | 0.71x |
 | Qwen2.5-0.5B | F16 | 613.1 ± 6.7 | 514.0 ± 7.5 | 599.8 ± 10.5 | 0.98x |
 | Qwen2.5-0.5B | Q8_0 | 602.1 ± 38.6 | 498.9 ± 26.5 | 564.8 ± 5.3 | 0.94x |
 | Qwen2.5-0.5B | Q4_0 | 703.5 ± 32.4 | 587.0 ± 23.0 | 929.6 ± 14.8 | 1.32x |
+| Llama-3.2-1B | F32 | 233.2 ± 8.1 | 210.4 ± 8.9 | 167.0 ± 2.0 | 0.72x |
 | Llama-3.2-1B | F16 | 245.6 ± 5.2 | 213.7 ± 11.1 | 241.2 ± 1.8 | 0.98x |
 | Llama-3.2-1B | Q8_0 | 259.3 ± 3.2 | 222.5 ± 4.6 | 226.3 ± 4.6 | 0.87x |
 | Llama-3.2-1B | Q4_0 | 303.7 ± 6.2 | 261.3 ± 13.3 | 425.8 ± 5.9 | 1.40x |
@@ -228,9 +232,11 @@ tg128:
 
 | model | quant | 1 thr | 2 thr | 4 thr | 8 thr |
 |---|---|---:|---:|---:|---:|
+| Qwen2.5-0.5B | F32 | 8.9 / 8.7 = **1.02x** | 16.3 / 16.1 = **1.01x** | 29.5 / 28.7 = **1.03x** | 38.9 / 39.6 = **0.98x** |
 | Qwen2.5-0.5B | F16 | 13.1 / 13.2 = **1.00x** | 23.3 / 22.3 = **1.04x** | 38.7 / 39.6 = **0.98x** | 56.6 / 64.3 = **0.88x** |
 | Qwen2.5-0.5B | Q8_0 | 23.4 / 22.3 = **1.05x** | 42.0 / 36.9 = **1.14x** | 66.8 / 63.0 = **1.06x** | 83.2 / 93.2 = **0.89x** |
 | Qwen2.5-0.5B | Q4_0 | 42.4 / 38.9 = **1.09x** | 68.7 / 65.7 = **1.05x** | 102 / 97.0 = **1.05x** | 134 / 136 = **0.98x** |
+| Llama-3.2-1B | F32 | 3.3 / 3.3 = **1.01x** | 5.9 / 5.9 = **1.00x** | 11.1 / 11.5 = **0.96x** | 17.9 / 16.9 = **1.06x** |
 | Llama-3.2-1B | F16 | 5.9 / 5.8 = **1.01x** | 10.6 / 10.9 = **0.98x** | 18.9 / 19.1 = **0.99x** | 31.7 / 30.8 = **1.03x** |
 | Llama-3.2-1B | Q8_0 | 9.2 / 8.8 = **1.05x** | 16.8 / 15.9 = **1.05x** | 30.9 / 28.4 = **1.09x** | 43.3 / 44.3 = **0.98x** |
 | Llama-3.2-1B | Q4_0 | 20.0 / 16.8 = **1.19x** | 35.2 / 31.6 = **1.11x** | 51.4 / 53.1 = **0.97x** | 65.7 / 72.3 = **0.91x** |
@@ -239,14 +245,16 @@ pp512:
 
 | model | quant | 1 thr | 2 thr | 4 thr | 8 thr |
 |---|---|---:|---:|---:|---:|
+| Qwen2.5-0.5B | F32 | 56.4 / 79.6 = **0.71x** | 107 / 163 = **0.66x** | 220 / 316 = **0.70x** | 405 / 571 = **0.71x** |
 | Qwen2.5-0.5B | F16 | 84.9 / 88.7 = **0.96x** | 164 / 167 = **0.99x** | 314 / 329 = **0.95x** | 600 / 613 = **0.98x** |
 | Qwen2.5-0.5B | Q8_0 | 79.0 / 82.4 = **0.96x** | 149 / 172 = **0.87x** | 293 / 328 = **0.89x** | 565 / 602 = **0.94x** |
 | Qwen2.5-0.5B | Q4_0 | 153 / 108 = **1.42x** | 256 / 206 = **1.24x** | 502 / 397 = **1.26x** | 930 / 704 = **1.32x** |
+| Llama-3.2-1B | F32 | 21.9 / 29.5 = **0.74x** | 41.0 / 57.7 = **0.71x** | 85.4 / 119 = **0.72x** | 167 / 233 = **0.72x** |
 | Llama-3.2-1B | F16 | 31.4 / 31.8 = **0.99x** | 60.9 / 64.8 = **0.94x** | 121 / 128 = **0.95x** | 241 / 246 = **0.98x** |
 | Llama-3.2-1B | Q8_0 | 30.6 / 32.3 = **0.95x** | 59.5 / 67.9 = **0.88x** | 117 / 131 = **0.89x** | 226 / 259 = **0.87x** |
 | Llama-3.2-1B | Q4_0 | 62.0 / 42.3 = **1.47x** | 112 / 80.2 = **1.40x** | 217 / 159 = **1.36x** | 426 / 304 = **1.40x** |
 
-At 8 threads, the fastest setting for every row, the engine's tg128 is 0.88-1.03x of the best llama.cpp setting and slower in 5 of 6 rows; the ratios above 1.0 (up to 1.19x) occur at 1-4 threads, where decode is further from the bandwidth limit. pp512 at 8 threads is 0.87-0.98x for F16/Q8_0 and 1.32-1.40x for Q4_0. Over all 24 model x quant x thread-count points: tg128 0.88-1.19x, pp512 0.87-1.47x (Q4_0 1.24-1.47x, the others 0.87-0.99x). Differences of a few percent are inside the run-to-run spread on this shared VM (see the ± columns); the 8-thread points typically have the largest spread. Weakest points: tg128 Qwen2.5-0.5B F16 at 8 threads (0.88x); Qwen2.5-0.5B Q8_0 at 8 threads (0.89x); pp512 Qwen2.5-0.5B Q8_0 at 2 threads (0.87x); Llama-3.2-1B Q8_0 at 8 threads (0.87x).
+At 8 threads, the fastest setting for every row, the engine's tg128 is 0.88-1.06x of the best llama.cpp setting and slower in 6 of 8 rows; the ratios above 1.0 (up to 1.19x) occur at 1-4 threads, where decode is further from the bandwidth limit. pp512 at 8 threads is 0.71-0.98x for F32/F16/Q8_0 and 1.32-1.40x for Q4_0. Over all 32 model x quant x thread-count points: tg128 0.88-1.19x, pp512 0.66-1.47x (Q4_0 1.24-1.47x, the others 0.66-0.99x). Differences of a few percent are inside the run-to-run spread on this shared VM (see the ± columns); the 8-thread points typically have the largest spread. Weakest points: tg128 Qwen2.5-0.5B F16 at 8 threads (0.88x); Qwen2.5-0.5B Q8_0 at 8 threads (0.89x); pp512 Qwen2.5-0.5B F32 at 2 threads (0.66x); Qwen2.5-0.5B F32 at 4 threads (0.70x).
 
 ![tg128](results/bench_tg128.png)
 
@@ -307,7 +315,7 @@ Reproduce: `scripts/verify_engine.py` (writes `results/verification.md`), `bench
 
 ### Summary line (from the numbers above)
 
-> Built a CPU LLM inference engine from scratch in C++17 (GGUF loader, byte-level BPE tokenizer, AVX2 kernels for F32/F16/Q8_0/Q4_0, Llama-3.2 and Qwen2.5): greedy output identical to llama.cpp (token-by-token evaluation, flash attention off) on 160/160 prompts across 8 model/quantisation combinations, WikiText-2 perplexity within 0.1% of llama.cpp, decode throughput 0.88-1.03x of llama.cpp at 8 threads (up to 1.19x at 1-2 threads) and Q4_0 prompt processing 1.32-1.40x at 8 threads, measured on an 8-vCPU AMD EPYC cloud VM.
+> Built a CPU LLM inference engine from scratch in C++17 (GGUF loader, byte-level BPE tokenizer, AVX2 kernels for F32/F16/Q8_0/Q4_0, Llama-3.2 and Qwen2.5): greedy output identical to llama.cpp (token-by-token evaluation, flash attention off) on 160/160 prompts across 8 model/quantisation combinations, WikiText-2 perplexity within 0.1% of llama.cpp, decode throughput 0.88-1.06x of llama.cpp at 8 threads (up to 1.19x at 1-2 threads); prompt processing 0.71-0.98x for F32/F16/Q8_0 and 1.32-1.40x for Q4_0 at 8 threads; measured on an 8-vCPU AMD EPYC cloud VM.
 
 <!-- BENCH-SECTION-END -->
 
