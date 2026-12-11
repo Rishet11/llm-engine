@@ -15,6 +15,7 @@ struct Registry {
     std::vector<std::pair<std::string, std::function<void()>>> tests;
     int failures = 0;
     int checks = 0;
+    int skipped = 0;
     static Registry& get() {
         static Registry r;
         return r;
@@ -39,11 +40,25 @@ inline int run_all(int argc, char** argv) {
         std::printf("[ %s ] %s\n", r.failures == before ? " OK " : "FAIL", t.first.c_str());
         ++ran;
     }
-    std::printf("%d test(s) run, %d check(s), %d failure(s)\n", ran, r.checks, r.failures);
+    std::printf("%d test(s) run, %d check(s), %d failure(s), %d SKIPPED\n", ran, r.checks, r.failures, r.skipped);
+    if (r.skipped) std::printf("WARNING: %d check group(s) were SKIPPED because their input files are missing (see the SKIPPED lines above)\n", r.skipped);
     return r.failures == 0 ? 0 : 1;
 }
 
 }  // namespace testutil
+
+// Records a skipped check group (e.g. real-model goldens when the models are absent) and prints a visible line. Setting the
+// environment variable LLM_REQUIRE_MODELS=1 turns every skip into a failure.
+#define SKIP(msg)                                                                         \
+    do {                                                                                  \
+        ++testutil::Registry::get().skipped;                                              \
+        std::printf("  SKIPPED: %s\n", std::string(msg).c_str());                         \
+        const char* req_ = std::getenv("LLM_REQUIRE_MODELS");                             \
+        if (req_ && *req_ && *req_ != '0') {                                              \
+            ++testutil::Registry::get().failures;                                         \
+            std::printf("  FAILED: LLM_REQUIRE_MODELS is set\n");                         \
+        }                                                                                 \
+    } while (0)
 
 #define TEST(name)                                                         \
     static void test_##name();                                             \

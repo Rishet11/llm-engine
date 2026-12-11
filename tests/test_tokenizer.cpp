@@ -207,19 +207,21 @@ TEST(tokenizer_rejects_unsupported) {
     CHECK_THROWS(Tokenizer::from_gguf(*g));
 }
 
-// ---- real models (skipped when the assets are not present) -----------------------------------
+// ---- real models: reported as SKIPPED when the GGUFs are not present (LLM_REQUIRE_MODELS=1 makes that a failure) ------
 
 namespace {
+// $LLM_MODELS_DIR, else $LLM_ASSETS/models, else /tmp/llm-assets/models (see scripts/setup_assets.sh)
 std::string models_dir() {
-    const char* e = std::getenv("LLM_MODELS_DIR");
-    return e ? e : "/tmp/llm-assets/models";
+    if (const char* e = std::getenv("LLM_MODELS_DIR")) return e;
+    if (const char* a = std::getenv("LLM_ASSETS")) return std::string(a) + "/models";
+    return "/tmp/llm-assets/models";
 }
 void run_golden(const char* file, bool qwen) {
     const std::string path = models_dir() + "/" + file;
     if (FILE* f = std::fopen(path.c_str(), "rb")) {
         std::fclose(f);
     } else {
-        std::printf("  (skipped: %s not found)\n", path.c_str());
+        SKIP(path + " not found (set LLM_MODELS_DIR or LLM_ASSETS)");
         return;
     }
     auto g = GGUFFile::open(path);

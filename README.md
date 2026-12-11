@@ -338,17 +338,22 @@ Example (`llm bench --profile`, Qwen2.5-0.5B Q4_0, 4 threads, share of the forwa
 ## Tests
 
 ```
-ctest --test-dir build        # test_gguf, test_tokenizer, test_kernels, test_threadpool, test_engine
+ctest --test-dir build        # test_gguf, test_tokenizer, test_kernels, test_threadpool, test_engine, test_sampler
 ```
 
 * `test_gguf`: GGUF parsing against an in-memory writer, including malformed files.
 * `test_tokenizer`: pre-tokenizer cases and golden token ids generated from HuggingFace `tokenizers`
-  (`tools/gen/make_*.py`).
+  (`tools/gen/make_*.py`), including goldens for the real Qwen2.5 and Llama-3.2 Q8_0 GGUFs. Those two need the model
+  files, which are looked up in `$LLM_MODELS_DIR`, else `$LLM_ASSETS/models` (default `/tmp/llm-assets/models`, created by
+  `scripts/setup_assets.sh`). If they are missing the test prints `SKIPPED: ...` for each and a `N SKIPPED` count at the
+  end, and `ctest` lists `test_tokenizer` as skipped rather than passed; `LLM_REQUIRE_MODELS=1` turns a skip into a
+  failure.
 * `test_kernels`: every SIMD kernel against its scalar reference (fp16 conversions exhaustively, Q8_0
   quantisation bit-exactly, dots and matmuls with magnitude-aware tolerances, odd shapes and tails, batched
   vs single-token bit identity, Q4_0 x8 vs scalar emulation bit-exactly).
 * `test_engine`: a tiny random llama/qwen2 model through the real loader and forward pass: F32 engine vs an independent double-precision transformer, batched == token-by-token bitwise for Q8_0/Q4_0, thread-count invariance, F16 vs F32 KV cache, Q4_0 repacked vs plain, `reset()`, error handling.
 * `test_threadpool`: every thread runs exactly once, `parallel_for` covers each item exactly once, parked workers wake correctly, results are visible after `run` returns.
+* `test_sampler`: greedy tie-breaking, `--seed` semantics (0 is a real seed), repetition-penalty window and once-per-token rule.
 
 The unit tests also pass under `-DLLM_SANITIZE=ON` (ASan + UBSan) and `-DLLM_FORCE_SCALAR=ON`.
 `scripts/compare_tokens.py`, `scripts/compare_logits.py`, `bench/perplexity.py` and `bench/run_bench.py`

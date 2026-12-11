@@ -6,6 +6,8 @@ function(llm_add_test name)
   target_include_directories(${name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/src)
   target_compile_options(${name} PRIVATE ${LLM_WARN_FLAGS} ${LLM_OPT_FLAGS})
   add_test(NAME ${name} COMMAND ${name})
+  # tests print `SKIPPED: ...` when optional input files are missing; ctest then lists the test as skipped instead of silently passing
+  set_tests_properties(${name} PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED:")
 endfunction()
 
 llm_add_test(test_gguf)
