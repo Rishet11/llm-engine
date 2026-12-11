@@ -13,7 +13,7 @@ static void print_usage() {
         "usage: llm <command> [options]\n"
         "\n"
         "commands:\n"
-        "  generate    --model M.gguf (--prompts F | --prompt TEXT) [-n N] [-t T] [--json] [--chat]\n"
+        "  generate    --model M.gguf (--prompts F | --prompt TEXT) [-n N] [-t T] [--json] [--chat] [-b BATCH]\n"
         "              sampling (--prompt only): [--temp T] [--top-k K] [--top-p P] [--repeat-penalty R] [--repeat-last-n N=64]\n"
         "              [--seed S] (omit or -1: random; any S >= 0, 0 included, is reproducible)\n"
         "  tokenize    --model M.gguf (--file F | --prompts F) [--no-bos] [--no-parse-special]\n"

@@ -114,6 +114,10 @@ prompt. The file has exactly 20 prompts (indices 0-19). Several prompts contain 
 llm generate --model M.gguf --prompts prompts/prompts20.txt -n 32 -t T --json
 ```
 
+Not part of the contract: `llm generate --prompt TEXT` (interactive mode) evaluates the prompt in batches of `-b` tokens
+(default 512), whereas `--prompts FILE --json` defaults to `-b 1`. The batched path is bit-identical to token-by-token evaluation
+for Q8_0/Q4_0 but not for F32/F16, so only `-b 1` is the path verified against llama.cpp.
+
 For each prompt (in file order): tokenize (1.2), evaluate the prompt **one token at a time** from an empty context, then
 greedily generate exactly `n` tokens (the token sampled after the last prompt token is `gen_ids[0]`; feeding `gen_ids[i]`
 yields `gen_ids[i+1]`; the last generated token is not fed back). A fresh, empty KV cache for every prompt.

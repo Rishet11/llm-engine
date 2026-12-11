@@ -42,7 +42,7 @@ the scalar path. Metal/GPU backends are out of scope.
 ```
 llm info        --model M.gguf
 llm tokenize    --model M.gguf (--file F | --prompts F) [--no-bos] [--no-parse-special]
-llm generate    --model M.gguf --prompt "text" [-n 64] [-t 8] [--temp T --top-k K --top-p P]
+llm generate    --model M.gguf --prompt "text" [-n 64] [-t 8] [-b 512] [--temp T --top-k K --top-p P]
                 [--repeat-penalty R --repeat-last-n 64] [--seed S]
 llm generate    --model M.gguf --chat --prompt "question"          # ChatML (Qwen) / Llama-3 chat template
 llm generate    --model M.gguf --prompts prompts/prompts20.txt -n 32 -t 8 --json   # greedy, JSON lines (see docs/CLI_CONTRACT.md)
@@ -57,6 +57,11 @@ specification of the machine-readable formats consumed by `scripts/` and `bench/
 
 Notes on `llm generate`:
 
+* **Prompt evaluation batch.** `--prompt TEXT` evaluates the prompt in batches of `-b` tokens (default 512);
+  `--prompts FILE --json` (the contract mode used for the token-match test) defaults to `-b 1`, i.e. token by token.
+  The bit-for-bit verification against llama.cpp was done on the token-by-token path. For Q8_0/Q4_0 a batched
+  prompt gives bit-identical results to token-by-token evaluation (unit-tested), but for F32/F16 batched tiles sum in a
+  different order, so normal interactive use of an F32/F16 model is not the bit-verified path; pass `-b 1` for that.
 * **Sampling** (only with `--prompt`; default is greedy): `--temp`, `--top-k`, `--top-p`, `--repeat-penalty R` with
   `--repeat-last-n N` (the penalty looks at the last N tokens of prompt + generated text, default 64 as in llama.cpp,
   0 disables, -1 = everything; each distinct token is penalised once). `--seed S` with any S >= 0 (0 included) is
