@@ -14,7 +14,7 @@
   "7": 76.928,
   "8": 80.619
  },
- "invocations": 108,
+ "invocations": 144,
  "noisy_final_invocations": 3,
  "max_steal": 0.0,
  "max_foreign_cpu": 0.1578,
@@ -23,6 +23,10 @@
   "/tmp/llm-assets/engine_bin/llm_d99e1a7 bench --model /tmp/llm-assets/models/llama-3.2-1b-instruct-f16.gguf -p 512 -n 128 -r 5 -t 2 --json",
   "/tmp/llm-assets/engine_bin/llm_d99e1a7 bench --model /tmp/llm-assets/models/llama-3.2-1b-instruct-f16.gguf -p 512 -n 128 -r 5 -t 4 --json",
   "/tmp/llm-assets/engine_bin/llm_d99e1a7 bench --model /tmp/llm-assets/models/llama-3.2-1b-instruct-f16.gguf -p 512 -n 128 -r 5 -t 8 --json",
+  "/tmp/llm-assets/engine_bin/llm_d99e1a7 bench --model /tmp/llm-assets/models/llama-3.2-1b-instruct-f32.gguf -p 512 -n 128 -r 5 -t 1 --json",
+  "/tmp/llm-assets/engine_bin/llm_d99e1a7 bench --model /tmp/llm-assets/models/llama-3.2-1b-instruct-f32.gguf -p 512 -n 128 -r 5 -t 2 --json",
+  "/tmp/llm-assets/engine_bin/llm_d99e1a7 bench --model /tmp/llm-assets/models/llama-3.2-1b-instruct-f32.gguf -p 512 -n 128 -r 5 -t 4 --json",
+  "/tmp/llm-assets/engine_bin/llm_d99e1a7 bench --model /tmp/llm-assets/models/llama-3.2-1b-instruct-f32.gguf -p 512 -n 128 -r 5 -t 8 --json",
   "/tmp/llm-assets/engine_bin/llm_d99e1a7 bench --model /tmp/llm-assets/models/llama-3.2-1b-instruct-q4_0.gguf -p 512 -n 128 -r 5 -t 1 --json",
   "/tmp/llm-assets/engine_bin/llm_d99e1a7 bench --model /tmp/llm-assets/models/llama-3.2-1b-instruct-q4_0.gguf -p 512 -n 128 -r 5 -t 2 --json",
   "/tmp/llm-assets/engine_bin/llm_d99e1a7 bench --model /tmp/llm-assets/models/llama-3.2-1b-instruct-q4_0.gguf -p 512 -n 128 -r 5 -t 4 --json",
@@ -35,6 +39,10 @@
   "/tmp/llm-assets/engine_bin/llm_d99e1a7 bench --model /tmp/llm-assets/models/qwen2.5-0.5b-instruct-f16.gguf -p 512 -n 128 -r 5 -t 2 --json",
   "/tmp/llm-assets/engine_bin/llm_d99e1a7 bench --model /tmp/llm-assets/models/qwen2.5-0.5b-instruct-f16.gguf -p 512 -n 128 -r 5 -t 4 --json",
   "/tmp/llm-assets/engine_bin/llm_d99e1a7 bench --model /tmp/llm-assets/models/qwen2.5-0.5b-instruct-f16.gguf -p 512 -n 128 -r 5 -t 8 --json",
+  "/tmp/llm-assets/engine_bin/llm_d99e1a7 bench --model /tmp/llm-assets/models/qwen2.5-0.5b-instruct-f32.gguf -p 512 -n 128 -r 5 -t 1 --json",
+  "/tmp/llm-assets/engine_bin/llm_d99e1a7 bench --model /tmp/llm-assets/models/qwen2.5-0.5b-instruct-f32.gguf -p 512 -n 128 -r 5 -t 2 --json",
+  "/tmp/llm-assets/engine_bin/llm_d99e1a7 bench --model /tmp/llm-assets/models/qwen2.5-0.5b-instruct-f32.gguf -p 512 -n 128 -r 5 -t 4 --json",
+  "/tmp/llm-assets/engine_bin/llm_d99e1a7 bench --model /tmp/llm-assets/models/qwen2.5-0.5b-instruct-f32.gguf -p 512 -n 128 -r 5 -t 8 --json",
   "/tmp/llm-assets/engine_bin/llm_d99e1a7 bench --model /tmp/llm-assets/models/qwen2.5-0.5b-instruct-q4_0.gguf -p 512 -n 128 -r 5 -t 1 --json",
   "/tmp/llm-assets/engine_bin/llm_d99e1a7 bench --model /tmp/llm-assets/models/qwen2.5-0.5b-instruct-q4_0.gguf -p 512 -n 128 -r 5 -t 2 --json",
   "/tmp/llm-assets/engine_bin/llm_d99e1a7 bench --model /tmp/llm-assets/models/qwen2.5-0.5b-instruct-q4_0.gguf -p 512 -n 128 -r 5 -t 4 --json",
@@ -53,6 +61,18 @@
   "/tmp/llm-assets/llama.cpp/build/bin/llama-bench -m MODEL -p 512 -n 128 -r 5 -t 8 -fa 1 -o json"
  ],
  "bytes_per_token": {
+  "llama-3.2-1b-instruct-f32.gguf": {
+   "model": "llama-3.2-1b-instruct-f32.gguf",
+   "arch": "llama",
+   "tied_head": true,
+   "block_bytes": 3892576256,
+   "other_bytes": 8320,
+   "head_bytes": 1050673152,
+   "lookup_bytes": 0,
+   "kv_bytes": 2113536.0,
+   "total_bytes": 4945371264.0,
+   "file_bytes": 4951088928
+  },
   "llama-3.2-1b-instruct-f16.gguf": {
    "model": "llama-3.2-1b-instruct-f16.gguf",
    "arch": "llama",
@@ -88,6 +108,18 @@
    "kv_bytes": 2113536.0,
    "total_bytes": 697491584.0,
    "file_bytes": 703209248
+  },
+  "qwen2.5-0.5b-instruct-f32.gguf": {
+   "model": "qwen2.5-0.5b-instruct-f32.gguf",
+   "arch": "qwen2",
+   "tied_head": true,
+   "block_bytes": 1431588864,
+   "other_bytes": 3584,
+   "head_bytes": 544538624,
+   "lookup_bytes": 0,
+   "kv_bytes": 792576.0,
+   "total_bytes": 1976923648.0,
+   "file_bytes": 1982079552
   },
   "qwen2.5-0.5b-instruct-f16.gguf": {
    "model": "qwen2.5-0.5b-instruct-f16.gguf",

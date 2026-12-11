@@ -19,7 +19,7 @@ results/stream.csv) / bytes read per token (bench/bytes_per_token.py: all block 
 matrix when there is no output.weight) + mean KV bytes over the 128 tokens).
 
 usage:
-    run_bench.py run    [--models qwen,llama] [--quants f16,q8_0,q4_0] [--threads 1,2,4,8] [--fa 0,1] [--engines llama,ours]
+    run_bench.py run    [--models qwen,llama] [--quants f32,f16,q8_0,q4_0] [--threads 1,2,4,8] [--fa 0,1] [--engines llama,ours]
                         [--rounds 1] [--reps 5] [--llm build/llm]
     run_bench.py report
 """
@@ -456,7 +456,7 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("run")
     r.add_argument("--models", default="qwen,llama")
-    r.add_argument("--quants", default="f16,q8_0,q4_0")
+    r.add_argument("--quants", default="f32,f16,q8_0,q4_0")
     r.add_argument("--threads", default="4,8,2,1")
     r.add_argument("--fa", default="1,0", help="llama-bench -fa values (fa=1 is what llama.cpp's default 'auto' resolves to on this CPU; fa=0 is the non-flash attention "
                         "path that the token-match reference uses). The first value is used at every thread count, the rest only at --fa-full-threads")
@@ -468,7 +468,7 @@ def main():
     r.add_argument("--tag", default="main", help="result set name; raw file results/raw/bench_raw_<tag>.jsonl, outputs results/bench[_<tag>].*")
     r.add_argument("--idle-thresh", type=float, default=None,
                    help="max foreign CPU fraction (of the whole VM) to start/accept/keep a run; default max(0.04, (ncpu - threads - 0.5)/ncpu), "
-                        "i.e. 4%% with all CPUs in use, 44%% with 4 threads. This VM is shared with other projects' jobs and is "
+                        "i.e. 4%% with all CPUs in use, 44%% with 4 threads. This VM is shared with other jobs and is "
                         "never fully idle (measured minimum 6%%, median ~20%% foreign load)")
     r.add_argument("--lock-file", default=os.environ.get("LLM_BENCH_LOCK"),
                    help="take an exclusive flock on this file for the duration of the run (default: $LLM_BENCH_LOCK, none). "
