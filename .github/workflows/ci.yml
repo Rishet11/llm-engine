@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Release (AVX2)
+            cmake_args: -DCMAKE_BUILD_TYPE=Release
+            check_avx2: true
+          - name: Scalar
+            cmake_args: -DCMAKE_BUILD_TYPE=Release -DLLM_FORCE_SCALAR=ON
+            check_avx2: false
+          - name: ASan + UBSan
+            cmake_args: -DCMAKE_BUILD_TYPE=Debug -DLLM_SANITIZE=ON
+            check_avx2: false
+    # Unit tests only. No model files, no llama.cpp, no benchmarks, nothing from $LLM_ASSETS:
+    # test_engine builds its own tiny synthetic model, and test_tokenizer reports the two
+    # real-model golden checks as SKIPPED when the GGUFs are absent.
+    env:
+      LLM_MODELS_DIR: ${{ github.workspace }}/no-models
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake ninja-build
+
+      # The Release job is meant to test the AVX2/FMA/F16C kernels, which are only compiled in
+      # when -march=native defines these macros on the runner CPU.
+      - name: Check that -march=native enables AVX2, FMA and F16C
+        if: matrix.check_avx2
+        run: |
+          macros=$(echo | c++ -march=native -dM -E -)
+          for m in __AVX2__ __FMA__ __F16C__; do
+            echo "$macros" | grep -q "#define $m 1" || { echo "missing $m on this runner"; exit 1; }
+            echo "$m: yes"
+          done
+
+      - name: Configure
+        run: cmake -S . -B build -G Ninja ${{ matrix.cmake_args }}
+
+      - name: Build
+        run: cmake --build build --parallel
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure --parallel "$(nproc)"
+
+      # ctest marks test_tokenizer as skipped whenever its output contains "SKIPPED:", whatever
+      # its exit code, so a real tokenizer failure would not fail the step above. Run it
+      # directly: it must exit 0 with 0 failures, and only the two model goldens may be skipped.
+      - name: Check test_tokenizer directly
+        run: |
+          rc=0; build/tests/test_tokenizer > tokenizer.log || rc=$?
+          grep -E 'SKIPPED|test\(s\) run' tokenizer.log
+          [ "$rc" -eq 0 ] || { cat tokenizer.log; exit 1; }
+          grep -q ' 0 failure(s), 2 SKIPPED$' tokenizer.log
+          [ "$(grep -c '^  SKIPPED: .*-q8_0.gguf not found' tokenizer.log)" -eq 2 ]
